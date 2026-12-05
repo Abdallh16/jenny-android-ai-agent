@@ -1,0 +1,59 @@
+name: Build Pocket Agent (armeabi-v7a)
+on:
+  workflow_dispatch:
+  push:
+    branches: [armv7-build]
+    paths-ignore: ["**.md"]
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Accept SDK licenses
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+      - name: Restore signing key
+        env:
+          KS_B64: ${{ secrets.POCKET_KEYSTORE_B64 }}
+        run: echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/pocket.jks"
+      - name: Build
+        working-directory: android
+        env:
+          JENNY_KEYSTORE_PATH: ${{ runner.temp }}/pocket.jks
+          JENNY_KEYSTORE_PASSWORD: ${{ secrets.POCKET_KEYSTORE_PASSWORD }}
+          JENNY_KEY_ALIAS: pocket
+          JENNY_KEY_PASSWORD: ${{ secrets.POCKET_KEYSTORE_PASSWORD }}
+        run: ./gradlew --no-daemon assembleFossRelease
+      - name: Verify
+        run: |
+          APK=$(ls android/app/build/outputs/apk/foss/release/*.apk | head -1)
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | tail -1)
+          ls -l "$APK"
+          "$BT/apksigner" verify --verbose --print-certs "$APK"
+          "$BT/aapt2" dump badging "$APK" | grep -E "package:|sdkVersion|native-code|application-label:"
+          unzip -l "$APK" | grep -oE "lib/[a-z0-9_-]+/" | sort | uniq -c
+          cp "$APK" pocket-agent-2.1.0-armv7.apk
+          sha256sum pocket-agent-2.1.0-armv7.apk | tee pocket-agent.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pocket-agent-armv7
+          path: |
+            pocket-agent-2.1.0-armv7.apk
+            pocket-agent.sha256
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete v2.1.0-armv7 --yes --cleanup-tag 2>/dev/null || true
+          gh release create v2.1.0-armv7 pocket-agent-2.1.0-armv7.apk pocket-agent.sha256 --target "$GITHUB_SHA" --prerelease \
+            --title "Pocket Agent 2.1.0 (armeabi-v7a, modified build of Jenny)" \
+            --notes "Modified build of Jenny v2.1.0 (AGPL-3.0). Renamed to Pocket Agent, package com.abdallah.pocketagent, armeabi-v7a only, own signing key. See MODIFICATIONS.md. Not affiliated with flagDiZero."

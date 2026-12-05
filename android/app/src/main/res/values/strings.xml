@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">Jenny</string>
+    <string name="app_name">Pocket Agent</string>
 
     <!-- Foreground service: the ongoing notification Android requires while the
          gateway runs. Wording has to answer "what is this and why can't I
