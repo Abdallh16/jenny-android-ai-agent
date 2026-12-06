@@ -98,6 +98,14 @@ _TEMPLATES_MANIFEST = [*_USER_OWNED_TEMPLATES, *_SYSTEM_PROMPT_TEMPLATES]
 # ``retire_withdrawn_templates``, che è ciò che distingue un asset spedito vuoto
 # da uno che non si è riusciti a leggere.
 _RETIRED_TEMPLATE_DIGESTS: dict[str, dict[str, str]] = {
+    # La SOUL di Jenny, nome compreso, e la riga che respingeva l'affetto
+    # («partner in crime, not girlfriend»): un'installazione che non l'ha mai
+    # toccata riceve la SOUL di Kira al primo avvio dopo l'aggiornamento. Una
+    # riscritta da Dream non combacia e resta com'e' — la sua personalita' non
+    # si butta via per un ritiro.
+    "SOUL.md": {
+        "a0f394a72f1a7148b338ae4f0f0ab44b93d1763081994fbe2f9b7f6015c32461": "v2.1.0-kira2 and earlier",
+    },
     # "# User Profile" con i tre blocchi di caselle, "(your name)" e le sezioni
     # fra parentesi, e — dalla riscrittura dopo — lo scaffold di prosa senza
     # ancora la riga sui fatti che il runtime già calcola.

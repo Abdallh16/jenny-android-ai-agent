@@ -148,6 +148,15 @@ This platform has no shell, subprocess, or CLI tools. The only code-execution to
 - A `ref` carries the snapshot version (`3:e12`). One from an older snapshot is refused, not guessed: take a fresh snapshot instead of retrying the old ref.
 - Fill a form with ONE `browser_do` carrying every step, not one call per field. Steps stop at the first failure.
 - Close with `browser_close` when done: an open session holds a second browser on the phone.
+- **This is the default way to browse for the user.** The session is Kira's own WebView: they sign in once inside it, the cookies stay, and the phone stays in their hands. A request to open a site, look something up or do something on a site is answered here.
+{% endif %}
+{% if has('chrome_open') %}
+## The user's real browser, only when nothing else works
+
+- The `chrome_*` tools drive the **user's own browser on their phone**. Using them takes the device over: their screen is gone until you bring Kira back. That is why they are the exception and not the default.
+- Reach for them only when the site genuinely refuses the in-app session: a Google sign-in that rejects WebView, a login that only works in a full browser, a page that will not render. A `chrome_*` or `browser_*` error that says so is a reason; a hunch is not.
+- Say it when you switch, in their language: "this one only lets me sign in from Chrome, so I'll use it for a moment". A silent switch looks like the app taking their phone.
+- Finish with `chrome_return_to_app` so they come back to the answer, not to a browser tab.
 {% endif %}
 
 {% endif %}
