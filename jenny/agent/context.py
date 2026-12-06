@@ -298,6 +298,16 @@ class ContextBuilder:
     # — l'unico che può ancora essere etichettato — di digest ritirati non ne ha,
     # quindi l'avviso esce solo quando è vero alla lettera. Non riscrivere il
     # testo per un caso che non può presentarsi.
+    # La stessa etichetta non va bene per una versione *ritirata*: li' il file
+    # non e' "il template spedito con l'app", e' un template che una release
+    # precedente spediva. Dirlo com'e' costa una frase e non mente. Serve da
+    # quando SOUL.md ha un digest ritirato (la SOUL di Jenny, prima che Kira
+    # parlasse per lei) e non puo' stare in ``_BOOTSTRAP_SKIP_IF_TEMPLATE``:
+    # saltarla vorrebbe dire togliere la personalita' a ogni installazione.
+    _BOOTSTRAP_RETIRED_NOTICE = (
+        "[Unmodified default — this file is still a version the app shipped in an earlier "
+        "release; the user has not written any of it. Nothing below states a user preference.]"
+    )
     _BOOTSTRAP_TEMPLATE_NOTICE = (
         "[Unmodified default — this file still matches the template shipped with the app; "
         "the user has not written any of it. Nothing below states a user preference.]"
@@ -974,7 +984,13 @@ class ContextBuilder:
                 continue
             if filename in self._BOOTSTRAP_SKIP_IF_TEMPLATE:
                 continue
-            parts.append(f"## {filename}\n\n{self._BOOTSTRAP_TEMPLATE_NOTICE}\n\n{content}")
+            retired = _RETIRED_TEMPLATE_DIGESTS.get(filename)
+            notice = (
+                self._BOOTSTRAP_RETIRED_NOTICE
+                if retired and template_digest(content) in retired
+                else self._BOOTSTRAP_TEMPLATE_NOTICE
+            )
+            parts.append(f"## {filename}\n\n{notice}\n\n{content}")
 
         return "\n\n".join(parts) if parts else ""
 

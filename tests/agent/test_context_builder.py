@@ -464,6 +464,19 @@ class TestRetiredTemplates:
                 # ``memory/MEMORY.md`` ha una guardia sua (``_is_template_content``
                 # in ``build_system_prompt``), che omette e non etichetta.
                 continue
+            if name not in ContextBuilder._BOOTSTRAP_SKIP_IF_TEMPLATE:
+                # Seconda uscita: il file resta nel prompt (``SOUL.md`` è
+                # l'identità, saltarla toglierebbe la personalità a ogni
+                # installazione) ma la versione ritirata riceve un'etichetta
+                # che dice la verità — non "il template spedito con l'app".
+                retired_notice = ContextBuilder._BOOTSTRAP_RETIRED_NOTICE
+                assert "earlier release" in retired_notice
+                assert "still matches the template shipped" not in retired_notice
+                import inspect
+
+                source = inspect.getsource(ContextBuilder._load_bootstrap_files)
+                assert "_BOOTSTRAP_RETIRED_NOTICE" in source
+                continue
             assert name in ContextBuilder._BOOTSTRAP_SKIP_IF_TEMPLATE, (
                 f"{name} ha versioni ritirate e può ricevere "
                 "_BOOTSTRAP_TEMPLATE_NOTICE, che su una versione ritirata è falsa: "
@@ -1223,6 +1236,11 @@ class TestTheBotNameReachesTheModel:
         assert "## Name\nYour name is Ada: the user renamed you." in renamed
         assert "introduce yourself as Ada" in renamed
         # Il resto del prompt non cambia: la riga in piu' e' tutta la differenza.
-        assert renamed.replace(
-            renamed[renamed.index("## Name"):renamed.index("## Environment")], ""
-        ) == default_prompt
+        # Si toglie **solo** il blocco del nome, fino alla sezione dopo: fra il
+        # nome e ``## Environment`` ora c'e' anche ``## Who you are``, che e' il
+        # carattere di Kira e resta in entrambi i prompt.
+        start = renamed.index("## Name")
+        end = renamed.index("\n## ", start + 1) + 1
+        assert renamed[:start] + renamed[end:] == default_prompt
+        assert "## Who you are, in every reply" in renamed
+        assert "## Who you are, in every reply" in default_prompt
