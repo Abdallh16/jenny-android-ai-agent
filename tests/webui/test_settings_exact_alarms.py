@@ -42,6 +42,16 @@ def _kotlin() -> str:
     return read_source(_MAIN_ACTIVITY)
 
 
+def _power() -> str:
+    """Il ponte energetico: qui vivono i due Intent (v. PowerBridge)."""
+    return read_source(ANDROID_SRC / "PowerBridge.kt")
+
+
+def _power_ask() -> str:
+    """La richiesta una-tantum: e' lei che apre le due schermate."""
+    return read_source(ANDROID_SRC / "KiraPowerAsk.kt")
+
+
 def _battery_copy(locale: str) -> dict:
     return json.loads(
         (_UI_ASSETS / "i18n" / f"{locale}.json").read_text("utf-8")
@@ -61,31 +71,37 @@ def test_the_bridge_can_open_the_exact_alarm_permission_screen() -> None:
     assert '"requestExactAlarmPermission" -> requestExactAlarmPermission()' in source
     assert "@JavascriptInterface" not in source[index - 200 : index]
     body = source[index : index + 1200]
-    assert "ACTION_REQUEST_SCHEDULE_EXACT_ALARM" in body
+    # Il corpo delega: gli Intent stanno in un posto solo, condiviso con la
+    # richiesta una-tantum (v. KiraPowerAsk).
+    assert "KiraPowerAsk.requestExactAlarmPermission(this@MainActivity)" in body
+    power = _power()
+    at = power.index("fun exactAlarmIntent(")
+    intent = power[at : at + 700]
+    assert "ACTION_REQUEST_SCHEDULE_EXACT_ALARM" in intent
     # L'azione senza il proprio package apre l'elenco di tutte le app.
-    assert 'Uri.parse("package:$packageName")' in body
+    assert 'Uri.parse("package:" + context.packageName)' in intent
 
 
 def test_the_request_is_a_no_op_below_android_12() -> None:
     """Sotto API 31 il permesso non esiste e nemmeno la schermata: aprirla
     solleverebbe ActivityNotFoundException con il minSdk 26 dell'app."""
-    source = _kotlin()
-    body = source[source.index("fun requestExactAlarmPermission()") :][:1200]
+    power = _power()
+    body = power[power.index("fun exactAlarmIntent(") :][:700]
 
     # La guardia per intero, verso compreso: con `>=` il nome resta e la
-    # `return false` pure, ma il no-op finisce sulle versioni sbagliate.
-    guard = body.index("if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return false")
-    # La guardia sta prima di qualunque tentativo di aprire la schermata.
-    assert guard < body.index("Intents.tryStart(")
+    # `return null` pure, ma il no-op finisce sulle versioni sbagliate.
+    guard = body.index("if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return null")
+    # La guardia sta prima dell'Intent: sotto API 31 non se ne costruisce uno.
+    assert guard < body.index("return Intent(")
 
 
 def test_the_request_never_takes_the_webview_down() -> None:
-    source = _kotlin()
-    body = source[source.index("fun requestExactAlarmPermission()") :][:1200]
+    source = _power_ask()
+    body = source[source.index("fun requestExactAlarmPermission(") :][:1200]
 
     # Il tentativo passa da `Intents.tryStart`, che non solleva: il try e il
     # catch stanno li' (v. `test_every_attempt_is_guarded`).
-    launch = body.index("Intents.tryStart(this@MainActivity, intent,")
+    launch = body.index("Intents.tryStart(")
     assert "runOnUiThread" in body[:launch]
     assert "startActivity(" not in body
 

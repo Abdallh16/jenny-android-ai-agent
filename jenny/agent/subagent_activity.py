@@ -1219,6 +1219,8 @@ _FORMATTERS: dict[str, tuple[_StartFn, _EndFn]] = {
     "browser_do": (_start_browser_do, _end_browser),
     "browser_read": (_start_browser_read, _end_browser_read),
     "browser_close": (_start_browser_close, _end_browser_close),
+    "browser_copy": (_start_browser_do, _end_browser),
+    "browser_watch": (_start_browser_open, _end_browser),
     "download_file": (_start_download_file, _end_download_file),
     "python_exec": (_start_python_exec, _end_python_exec),
     "write_stdin": (_start_write_stdin, _end_write_stdin),

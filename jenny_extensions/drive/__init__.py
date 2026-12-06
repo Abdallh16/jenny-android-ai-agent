@@ -30,9 +30,10 @@ EXTENSION = Extension(
             "drive.css",
             "i18n/en.json",
             "i18n/it.json",
+            "i18n/ar.json",
         ),
         entry="main.js",
         css=("drive.css",),
-        i18n={"en": "i18n/en.json", "it": "i18n/it.json"},
+        i18n={"en": "i18n/en.json", "it": "i18n/it.json", "ar": "i18n/ar.json"},
     ),
 )

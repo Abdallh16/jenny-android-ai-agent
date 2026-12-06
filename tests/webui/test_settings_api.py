@@ -468,7 +468,7 @@ async def test_save_onboarding_welcome_lands_in_unified_session(
     session = sessions.get_or_create(UNIFIED_SESSION_KEY)
     assert [m.get("role") for m in session.messages] == ["assistant"]
     assert result["welcome_message"] in session.messages[0]["content"]
-    assert "Hi, I'm Jenny" in session.messages[0]["content"]
+    assert "Hi, I'm Kira" in session.messages[0]["content"]
     # Senza locale si ripiega sull'inglese, come la WebUI, e lo si persiste.
     saved = load_config(config_path)
     assert saved.agents.defaults.language == "en"
@@ -535,7 +535,7 @@ async def test_save_onboarding_welcome_is_localized_to_english(
     assert result["chat_id"] == "default"
     session = sessions.get_or_create(UNIFIED_SESSION_KEY)
     assert [m.get("role") for m in session.messages] == ["assistant"]
-    assert "Hi, I'm Jenny" in session.messages[0]["content"]
+    assert "Hi, I'm Kira" in session.messages[0]["content"]
     saved = load_config(config_path)
     assert saved.agents.defaults.language == "en"
 
@@ -544,7 +544,7 @@ async def test_save_onboarding_welcome_is_localized_to_english(
 @pytest.mark.usefixtures("onboarding_probe_ok")
 @pytest.mark.parametrize(
     ("locale", "greeting", "saved_language"),
-    [("it", "Ciao sono Jenny", "it"), ("fr", "Hi, I'm Jenny", "en")],
+    [("it", "Ciao sono Kira", "it"), ("fr", "Hi, I'm Kira", "en")],
 )
 async def test_save_onboarding_welcome_follows_a_known_locale_only(
     tmp_path, monkeypatch: pytest.MonkeyPatch, locale: str, greeting: str, saved_language: str

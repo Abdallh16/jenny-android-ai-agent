@@ -80,7 +80,7 @@ TOOL_FAMILIES: dict[str, str] = {
     **dict.fromkeys(
         (
             "write_file", "edit_file", "apply_patch", "journal_append", "note", "page",
-            "board", "app",
+            "board", "app", "save_to_phone_folder",
         ),
         "write",
     ),
@@ -88,7 +88,11 @@ TOOL_FAMILIES: dict[str, str] = {
     **dict.fromkeys(
         (
             "web_fetch", "browser_open", "browser_read", "browser_do", "browser_close",
-            "browser_snapshot", "download_file", "ssh_exec", "ssh_job", "ssh_transfer",
+            "browser_snapshot", "browser_copy", "browser_watch",
+            "chrome_open", "chrome_read_page", "chrome_click", "chrome_type",
+            "chrome_snapshot", "chrome_scroll", "chrome_back", "chrome_enter",
+            "chrome_setup", "chrome_return_to_app", "open_downloads_folder",
+            "download_file", "ssh_exec", "ssh_job", "ssh_transfer",
             "get_location", "install_update",
         ),
         "out",

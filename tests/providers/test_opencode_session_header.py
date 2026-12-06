@@ -266,7 +266,7 @@ class TestOpenAICompatTowardTheOthers:
         headers = seen[0].headers
         assert SESSION_HEADER not in headers
         assert headers["http-referer"] == "https://github.com/flagdizero/jenny-android-ai-agent"
-        assert headers["x-openrouter-title"] == "Jenny"
+        assert headers["x-openrouter-title"] == "Kira"
         assert headers["x-openrouter-categories"] == "android-agent,personal-agent"
 
     async def test_x_session_affinity_stays_on_all(self) -> None:

@@ -504,9 +504,10 @@ class TestRegistration:
 
         assert "browser" in _HARDCODED_TOOL_MODULES
 
-    def test_the_five_names(self):
+    def test_the_names(self):
         assert [c.name for c in browser.TOOLS] == [
-            "browser_open", "browser_snapshot", "browser_do", "browser_read", "browser_close",
+            "browser_open", "browser_snapshot", "browser_do", "browser_read",
+            "browser_copy", "browser_watch", "browser_close",
         ]
 
     def test_disabled_without_android(self):

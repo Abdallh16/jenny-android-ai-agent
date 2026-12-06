@@ -73,4 +73,4 @@ def test_the_build_still_installs_over_and_under_the_previous_one() -> None:
     disinstallazione cancella il workspace). Lo alza solo ``scripts/release.py``,
     al rilascio successivo, insieme a questo numero."""
     gradle = (_REPO / "android" / "app" / "build.gradle.kts").read_text(encoding="utf-8")
-    assert re.search(r"^\s*versionCode = 19\s*$", gradle, re.MULTILINE)
+    assert re.search(r"^\s*versionCode = 21\s*$", gradle, re.MULTILINE)
