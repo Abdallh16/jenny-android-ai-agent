@@ -12,8 +12,8 @@ Scrive, dentro `android/app/src/main/res/`:
 - `mipmap-*/ic_launcher_foreground.png` — l'illustrazione intera, ingrandita
   quel tanto che i suoi angoli neri restino **fuori** dalla maschera del
   launcher (cerchio o squircle): dentro si vede il disegno, non il bordo scuro.
-- `mipmap-*/ic_launcher_background.png` — il viola del bordo, per quel che
-  resta scoperto.
+- (il fondo resta il vettore di upstream, `@drawable/ic_launcher_background`:
+  non serve rigenerarlo, e cosi' il repository compila anche senza l'arte)
 - `mipmap-*/ic_launcher.png` e `ic_launcher_round.png` — icone legacy 48-192,
   l'illustrazione intera.
 - `drawable-nodpi/kira_artwork.png` — l'illustrazione intera, per lo splash
@@ -104,7 +104,6 @@ def main() -> int:
         folder.mkdir(parents=True, exist_ok=True)
         side = int(round(108 * scale))
         _cover(art, side, COVER).save(folder / "ic_launcher_foreground.png")
-        Image.new("RGBA", (side, side), BACKDROP).save(folder / "ic_launcher_background.png")
         legacy = _round(_cover(art, LEGACY[density], 1.0), LEGACY[density])
         legacy.save(folder / "ic_launcher.png")
         _circle(legacy, LEGACY[density]).save(folder / "ic_launcher_round.png")
