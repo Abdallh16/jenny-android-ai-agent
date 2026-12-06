@@ -14,7 +14,8 @@ from jenny.agent.tools.base import Tool
 from jenny.agent.tools.registry import ToolRegistry
 from jenny.config.loader import load_config
 from jenny.config.store import mutate
-from jenny.mcp.client import McpClient
+from jenny.mcp import state as mcp_state
+from jenny.mcp.client import AuthRequiredError, McpClient
 from jenny.runtime.context import get_android_context
 from jenny.security.subagent_policy import mark_untrusted
 from jenny.security.workspace_access import READONLY_TOOL_REFUSAL, current_turn_is_readonly
@@ -83,6 +84,7 @@ class McpManager(Tool):
                 if server not in servers:
                     await self.clients.pop(server).close()
                     self.signatures.pop(server, None)
+                    mcp_state.forget(server)
             new_tools = []
             self.errors = {}
             for server, cfg in servers.items():
@@ -102,8 +104,14 @@ class McpManager(Tool):
                     for spec in specs:
                         if isinstance(spec, dict) and isinstance(spec.get("name"), str):
                             new_tools.append(RemoteTool(server, spec, client))
+                    mcp_state.record(server, mcp_state.READY, len(specs) if isinstance(specs, list) else 0)
                 except Exception as exc:
                     self.errors[server] = type(exc).__name__ + ": " + str(exc)[:200]
+                    mcp_state.record(
+                        server,
+                        mcp_state.NEEDS_SIGN_IN if isinstance(exc, AuthRequiredError) else mcp_state.ERROR,
+                        detail=type(exc).__name__,
+                    )
                     logger.warning("MCP discovery failed for {}: {}", server, type(exc).__name__)
             for name in self.names:
                 self.registry.unregister(name)
