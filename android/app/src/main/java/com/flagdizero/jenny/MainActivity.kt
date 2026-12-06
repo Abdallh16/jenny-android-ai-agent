@@ -1253,6 +1253,9 @@ class MainActivity : AppCompatActivity() {
         // Copre anche lo schermo spento: da qui in poi i messaggi proattivi
         // possono squillare come notifica di sistema.
         isInForeground = false
+        // Con la UI dietro non c'e' nessuno da tenere svegli: il ciclo di vita
+        // puo' far dormire il gateway (v. KiraLifecycleBridge).
+        KiraUi.visible = false
         isChatOnScreen = false
         notebookChatOnScreen = null
         // ...e la mascotte flottante può tornare a schermo: l'app non è più
@@ -1267,6 +1270,7 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         isInForeground = true
+        KiraUi.visible = true
         // Il tasto Home con la casa davanti passa di qui, e Chromium ne esce con
         // la tastiera slegata dal campo che ha ancora il fuoco: v. ImeBinding.
         imeBinding.recheck()

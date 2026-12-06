@@ -85,4 +85,8 @@
     <string name="kira_chrome_service_description">Lets Kira drive your own Chrome, in a new tab it opens itself, for pages that only work there (Google, a site that asks you to sign in). It never touches your other tabs, never types passwords or codes, and only works while you have it on.</string>
     <string name="kira_watch_title">Kira is browsing</string>
     <string name="kira_watch_close">Close</string>
+    <string name="kira_working_title">Kira is working</string>
+    <string name="kira_working_text">Answering, or running a task you set. It goes away when she sleeps.</string>
+    <string name="kira_idle_title">Kira</string>
+    <string name="kira_idle_text">Resting until the next scheduled task.</string>
 </resources>

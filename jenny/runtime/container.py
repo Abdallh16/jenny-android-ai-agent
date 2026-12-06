@@ -17,6 +17,7 @@ ordine di costruzione, stesso drain ordinato allo shutdown.
 from __future__ import annotations
 
 import asyncio
+import time
 from collections.abc import Awaitable, Callable
 from typing import Any
 
@@ -25,6 +26,9 @@ from loguru import logger
 from jenny import __logo__, __version__
 from jenny.bus.events import WEBSOCKET_CHANNEL
 from jenny.config.schema import Config
+
+# Ogni quanto il ciclo di vita rimisura lo stato del gateway.
+LIFECYCLE_TICK_S = 60.0
 
 
 class GatewayContainer:
@@ -66,6 +70,7 @@ class GatewayContainer:
         self.channels: Any = None
         self._deliverer: Any = None
         self._deliver_to_channel: Any = None
+        self._lifecycle_task: asyncio.Task | None = None
 
     # -- accessor late-binding (usati dai getter di CronDispatcher) ----------
 
@@ -1233,6 +1238,31 @@ class GatewayContainer:
 
     # -- orchestrazione dei task + shutdown ordinato -------------------------
 
+    async def _lifecycle_loop(self) -> None:
+        """Un giro al minuto: misura lo stato e lo manda a Kotlin.
+
+        Un minuto e non un evento per ogni confine di turno: la notifica deve
+        cambiare quando cambia il lavoro, non a ogni token, e una misura
+        periodica non puo' restare "accesa" per un confine perso.
+        """
+        from jenny.runtime import kira_lifecycle
+        from jenny.runtime.lifecycle import idle_report
+
+        while True:
+            try:
+                report = idle_report(
+                    agent=self._agent,
+                    bus=self.bus,
+                    cron=self.cron,
+                    now_ms=int(time.time() * 1000),
+                )
+                await kira_lifecycle.sync(report)
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                logger.opt(exception=True).debug("Lifecycle tick failed")
+            await asyncio.sleep(LIFECYCLE_TICK_S)
+
     async def run(self) -> None:
         try:
             # Prima ancora del config: aggancia l'ingresso nativo al bus. È la
@@ -1297,6 +1327,10 @@ class GatewayContainer:
             await self.cron.start()
             if self.zone_watch is not None:
                 await self.zone_watch.start()
+            # Il ciclo di vita: dice a Kotlin, una volta al minuto, se il gateway
+            # sta lavorando o puo' dormire (v. ``runtime/lifecycle.py``). Fuori da
+            # Android e' un no-op, quindi qui non cambia niente per host e CI.
+            self._lifecycle_task = asyncio.create_task(self._lifecycle_loop())
             await self.snapshot.start()
             self._maintenance = asyncio.create_task(self._database_maintenance())
             # Il catalogo del richiamo per nome, in un thread: pronto prima del
@@ -1323,6 +1357,13 @@ class GatewayContainer:
             logger.opt(exception=True).error("Gateway crashed unexpectedly")
             raise
         finally:
+            task = getattr(self, "_lifecycle_task", None)
+            if task is not None:
+                task.cancel()
+                try:
+                    await task
+                except (asyncio.CancelledError, Exception):
+                    pass
             from jenny.runtime import timezone_follow
             timezone_follow.reset_timezone_follow()
             if self.zone_watch is not None:

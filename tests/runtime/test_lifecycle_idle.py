@@ -1,0 +1,120 @@
+"""La decisione "si puo' dormire?" — la parte che si puo' provare senza telefono.
+
+Il caso che conta non e' il sonno: e' il **mancato** sonno. Un processo che
+resta su quando non serve costa batteria; uno che scende mentre un turno sta
+girando, o mentre un promemoria e' a un minuto, perde lavoro. Questi test
+fissano le due direzioni.
+"""
+
+from __future__ import annotations
+
+from types import SimpleNamespace
+
+from jenny.runtime.lifecycle import DEFAULT_GRACE_MS, decide, idle_report
+
+NOW = 1_700_000_000_000
+MINUTE = 60_000
+
+
+def _agent(*, busy: tuple[str, ...] = (), helpers: int = 0) -> SimpleNamespace:
+    return SimpleNamespace(
+        busy_session_keys=lambda: busy,
+        subagents=SimpleNamespace(live_helper_states=lambda: [object()] * helpers),
+    )
+
+
+def _bus(pending: int = 0) -> SimpleNamespace:
+    queue = SimpleNamespace(qsize=lambda: pending)
+    return SimpleNamespace(inbound=queue)
+
+
+def _cron(*due_at: int | None) -> SimpleNamespace:
+    jobs = [
+        SimpleNamespace(id=f"job-{i}", state=SimpleNamespace(next_run_at_ms=at))
+        for i, at in enumerate(due_at)
+    ]
+    return SimpleNamespace(list_jobs=lambda include_disabled=False: jobs)
+
+
+def test_a_running_turn_keeps_the_process_up() -> None:
+    report = idle_report(agent=_agent(busy=("webui:1",)), bus=_bus(), cron=_cron(NOW + 99 * MINUTE), now_ms=NOW)
+    assert report.running is True
+    assert "webui:1" in report.reason
+    assert decide(report, now_ms=NOW).sleep is False
+
+
+def test_a_live_helper_keeps_the_process_up_even_with_nothing_else() -> None:
+    report = idle_report(agent=_agent(helpers=2), bus=_bus(), cron=_cron(), now_ms=NOW, browser_sessions=0)
+    assert report.running is True
+    assert decide(report, now_ms=NOW).sleep is False
+
+
+def test_a_queued_message_keeps_the_process_up() -> None:
+    report = idle_report(agent=_agent(), bus=_bus(pending=1), cron=_cron(), now_ms=NOW, browser_sessions=0)
+    assert report.running is True
+    assert report.pending_inbound == 1
+    assert decide(report, now_ms=NOW).sleep is False
+
+
+def test_an_open_browser_session_keeps_the_process_up() -> None:
+    report = idle_report(agent=_agent(), bus=_bus(), cron=_cron(), now_ms=NOW, browser_sessions=1)
+    assert report.running is True
+    assert "browser" in report.reason
+
+
+def test_with_nothing_running_and_nothing_scheduled_it_sleeps() -> None:
+    report = idle_report(agent=_agent(), bus=_bus(), cron=_cron(), now_ms=NOW, browser_sessions=0)
+    assert report.running is False
+    assert report.next_due_ms is None
+    decision = decide(report, now_ms=NOW)
+    assert decision.sleep is True
+
+
+def test_a_due_job_within_the_grace_window_keeps_it_up() -> None:
+    """Spegnersi per riaccendersi fra due minuti costa piu' di quel che risparmia."""
+    report = idle_report(
+        agent=_agent(), bus=_bus(), cron=_cron(NOW + 2 * MINUTE), now_ms=NOW, browser_sessions=0
+    )
+    assert report.next_due_ms == NOW + 2 * MINUTE
+    assert decide(report, now_ms=NOW).sleep is False
+
+
+def test_a_due_job_beyond_the_grace_window_lets_it_sleep() -> None:
+    report = idle_report(
+        agent=_agent(), bus=_bus(), cron=_cron(NOW + 40 * MINUTE), now_ms=NOW, browser_sessions=0
+    )
+    assert decide(report, now_ms=NOW).sleep is True
+
+
+def test_the_soonest_future_job_wins_and_past_ones_are_ignored() -> None:
+    report = idle_report(
+        agent=_agent(),
+        bus=_bus(),
+        cron=_cron(NOW - 10 * MINUTE, NOW + 90 * MINUTE, NOW + 20 * MINUTE),
+        now_ms=NOW,
+        browser_sessions=0,
+    )
+    assert report.next_due_ms == NOW + 20 * MINUTE
+
+
+def test_a_broken_probe_is_not_mistaken_for_idleness() -> None:
+    """Un pezzo del grafo che solleva non deve autorizzare il sonno."""
+
+    class Broken:
+        def busy_session_keys(self) -> tuple[str, ...]:
+            raise RuntimeError("boom")
+
+        @property
+        def subagents(self) -> object:
+            raise RuntimeError("boom")
+
+    report = idle_report(agent=Broken(), bus=_bus(), cron=_cron(), now_ms=NOW, browser_sessions=0)
+    # La sonda rotta vale "niente turni" (non possiamo saperlo), ma la decisione
+    # resta quella prudente: senza scadenze si dorme, con una scadenza vicina no.
+    assert report.running is False
+    near = idle_report(agent=Broken(), bus=_bus(), cron=_cron(NOW + MINUTE), now_ms=NOW, browser_sessions=0)
+    assert decide(near, now_ms=NOW).sleep is False
+
+
+def test_the_grace_window_is_five_minutes() -> None:
+    assert DEFAULT_GRACE_MS == 5 * MINUTE

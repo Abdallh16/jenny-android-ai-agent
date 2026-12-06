@@ -101,6 +101,28 @@ request should be one sentence with a button, not a silent drain.
 
 ## Status
 
-Not implemented yet. This environment has no emulator (no KVM, no system
-images) and no phone, so neither the instrumented test nor the battery figure
-can be produced here; both need the user's J6 or a machine with an emulator.
+Implemented in this branch:
+
+- `jenny/runtime/lifecycle.py` — the idle predicate and `decide()` (unit-tested,
+  ten cases in `tests/runtime/test_lifecycle_idle.py`).
+- `jenny/runtime/kira_lifecycle.py` — the bridge that sends the report to Kotlin.
+- `GatewayContainer._lifecycle_loop` — one measurement a minute, cancelled on
+  shutdown.
+- `KiraLifecycleBridge` + `GatewayService.setWorking` / `sleepIfIdle` — the
+  notification tells the truth, and the service stops when the report says it
+  may. `KiraUi.visible` keeps it up while the app is on screen.
+- The restart alarm that `onDestroy` normally arms 30 s later is skipped for a
+  deliberate sleep, and the service wakelock is released then, or the process
+  would stay awake for nothing.
+
+Still open, and honest about it:
+
+- The Python gateway thread is **not** force-killed; the service leaves the
+  foreground and releases its wakelock, and Android may reclaim the process.
+  A clean gateway shutdown on sleep is the next step, and it is what would make
+  the saving complete.
+- The 15-minute incoming-message poll is the chosen design (the user picked
+  polling over a relay on 2026-12-06); the `peers` system job already runs on
+  that cadence, so sleep windows are bounded by it.
+- Nothing here is measured on a device: no emulator and no phone in this
+  environment. The recipe is `docs/internals/kira-battery-measurement.md`.

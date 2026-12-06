@@ -50,4 +50,8 @@
     <string name="qr_scan_close">يغلق</string>
     <string name="kira_watch_title">كيرا تتصفح</string>
     <string name="kira_watch_close">إغلاق</string>
+    <string name="kira_working_title">كيرا تعمل</string>
+    <string name="kira_working_text">ترد أو تنفّذ مهمة طلبتها. تختفي عندما تنام.</string>
+    <string name="kira_idle_title">كيرا</string>
+    <string name="kira_idle_text">في راحة حتى المهمة المجدولة القادمة.</string>
 </resources>

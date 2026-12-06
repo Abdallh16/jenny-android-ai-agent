@@ -65,6 +65,21 @@ class GatewayService : Service() {
         var locationTypeHeld: Boolean = false
             private set
 
+        /** L'istanza viva, per chi deve chiederle di dormire
+         *  ([KiraLifecycleBridge]). `null` quando il service non c'e'. */
+        @Volatile
+        var instance: GatewayService? = null
+            private set
+
+        /** Vero quando l'ultimo `stopSelf` e' un sonno voluto.
+         *
+         *  `onDestroy` arma sempre la sveglia di riavvio a +30s: senza questo
+         *  flag il sonno si riaccenderebbe da solo mezzo minuto dopo, e sarebbe
+         *  peggio di non dormire mai — un ciclo di avvio del runtime ogni 30
+         *  secondi. */
+        @Volatile
+        var sleepingOnPurpose: Boolean = false
+
         /** Testo scritto dall'utente nella tendina, da consegnare al gateway.
          *  Lo mette `ReplyReceiver`. */
         const val EXTRA_REPLY_TEXT = "com.flagdizero.jenny.extra.REPLY_TEXT"
@@ -472,6 +487,7 @@ class GatewayService : Service() {
     override fun onCreate() {
         super.onCreate()
         isRunning = true
+        instance = this
         if (!startForegroundCompat(NOTIFICATION_ID, buildNotification())) {
             // Non siamo in foreground e non lo saremo. Fermarsi ADESSO è
             // l'unica uscita che non uccide il processo: un service avviato con
@@ -526,6 +542,10 @@ class GatewayService : Service() {
             return START_NOT_STICKY
         }
         isRunning = true
+        instance = this
+        // Un avvio vero (boot, sveglia, tocco) annulla il sonno voluto: se
+        // restasse acceso, il prossimo `onDestroy` non armerebbe il riavvio.
+        sleepingOnPurpose = false
         Watchdog.noteAlive(this)
         // In foreground, quindi «Jenny è ferma» non è più vero: da qualunque
         // strada si sia arrivati — il tocco sulla notifica, l'app aperta a
@@ -706,6 +726,7 @@ class GatewayService : Service() {
         // il watchdog deve vedere "giù". Lasciarlo a `true` su un service
         // distrutto è l'unico modo in cui il flag statico può mentire.
         isRunning = false
+        instance = null
         locationTypeHeld = false
         // La mascotte flottante non sopravvive al gateway che le dà la voce: è
         // una finestra che accetta domande, e senza nessuno che risponda
@@ -742,7 +763,13 @@ class GatewayService : Service() {
         // del gateway (vedi la coda di `startGateway`), oppure il prossimo
         // `onDestroy` a thread ormai morto.
         val gatewayAlive = synchronized(startLock) { gatewayThread?.isAlive == true }
-        if (gatewayAlive) {
+        // Un sonno voluto molla il wakelock anche col thread di Python ancora
+        // vivo: il thread resta in attesa di niente (il suo ciclo di vita gira
+        // una volta al minuto e non tocca la CPU in mezzo), ma il lock terrebbe
+        // la CPU accesa tutta la notte — cioe' esattamente la spesa che il sonno
+        // doveva togliere. Il lock lo riprende `apply_service_lock` al prossimo
+        // avvio del gateway.
+        if (gatewayAlive && !sleepingOnPurpose) {
             Log.i(TAG, "Service destroyed with a live gateway thread: keeping the service wakelock")
         } else {
             PowerBridge.setServiceLock(this, false, 0)
@@ -750,12 +777,20 @@ class GatewayService : Service() {
         // Unico punto di programmazione sveglie del progetto: la logica
         // esatto/inesatto con il suo fallback vive in PowerBridge, non
         // duplicata qui.
-        val armed = PowerBridge.scheduleWake(
-            this,
-            System.currentTimeMillis() + RESTART_DELAY_MS,
-            PowerBridge.REQUEST_CODE_SERVICE_RESTART
-        )
-        Log.i(TAG, "Service destroyed: restart alarm armed=$armed")
+        // Il sonno voluto e' l'unico caso in cui il riavvio NON si arma: e' la
+        // sveglia della prossima scadenza (armata da Python) a dover rimettere
+        // su il gateway, non un timer fisso mezzo minuto dopo.
+        if (sleepingOnPurpose) {
+            sleepingOnPurpose = false
+            Log.i(TAG, "Service destroyed to sleep: no restart alarm (the next due job wakes it)")
+        } else {
+            val armed = PowerBridge.scheduleWake(
+                this,
+                System.currentTimeMillis() + RESTART_DELAY_MS,
+                PowerBridge.REQUEST_CODE_SERVICE_RESTART
+            )
+            Log.i(TAG, "Service destroyed: restart alarm armed=$armed")
+        }
         super.onDestroy()
     }
 
@@ -961,15 +996,51 @@ class GatewayService : Service() {
         return true
     }
 
+    /**
+     * La notifica dice la verita': "sta lavorando" solo mentre lavora.
+     *
+     * Il default e' il testo di sempre, cosi' un avvio che non ha ancora
+     * sentito Python si presenta come prima di questa modifica.
+     */
+    private var workingNotification = true
+
+    /** Cambia lo stato della notifica (lavoro in corso / in riposo). */
+    fun setWorking(working: Boolean) {
+        if (workingNotification == working) return
+        workingNotification = working
+        if (!isRunning) return
+        getSystemService(NotificationManager::class.java)
+            ?.notify(NOTIFICATION_ID, buildNotification())
+        Log.i(TAG, "Notification state: working=$working")
+    }
+
+    /**
+     * Scende e toglie la notifica: da qui in poi il processo e' del sistema.
+     *
+     * Non uccide niente a forza — un turno non c'e' (l'ha detto Python), e una
+     * scrittura a meta' sarebbe peggio della batteria risparmiata. Il processo
+     * resta senza foreground: Android puo' reclamarlo, e la prossima sveglia lo
+     * rimette su.
+     */
+    fun sleepIfIdle(reason: String) {
+        if (!isRunning) return
+        Log.i(TAG, "Sleeping: $reason")
+        sleepingOnPurpose = true
+        stopForeground(Service.STOP_FOREGROUND_REMOVE)
+        stopSelf()
+    }
+
     private fun buildNotification(): Notification {
         JennyChannels.ensure(
             this, NOTIFICATION_CHANNEL_ID, R.string.gateway_channel_name,
             R.string.gateway_channel_description, NotificationManager.IMPORTANCE_LOW, silent = true,
         )
 
+        val title = if (workingNotification) R.string.kira_working_title else R.string.kira_idle_title
+        val text = if (workingNotification) R.string.kira_working_text else R.string.kira_idle_text
         return NotificationCompat.Builder(this, NOTIFICATION_CHANNEL_ID)
-            .setContentTitle(getString(R.string.gateway_notification_title))
-            .setContentText(getString(R.string.gateway_notification_text))
+            .setContentTitle(getString(title))
+            .setContentText(getString(text))
             .setSmallIcon(R.drawable.ic_stat_jenny)
             .setLargeIcon(BitmapFactory.decodeResource(resources, R.drawable.ic_notification_large))
             .setOngoing(true)
