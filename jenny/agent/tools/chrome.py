@@ -29,7 +29,7 @@ from jenny.agent.tools.schema import (
     tool_parameters_schema,
 )
 from jenny.runtime import chrome as runtime
-from jenny.security.subagent_policy import mark_untrusted
+from jenny.security.subagent_policy import journal_touch, mark_untrusted
 from jenny.security.workspace_access import (
     READONLY_TOOL_REFUSAL,
     current_turn_is_readonly,
@@ -186,6 +186,9 @@ class ChromeReadPageTool(_ChromeTool):
         if self._workspace is None:
             return text[:cap]
         target = current_write_root(self._workspace) / path.lstrip("/")
+        # Come `download_file`: una pagina salvata e' un file dell'utente, e un
+        # aiutante deve poterlo annullare entro la finestra del registro.
+        journal_touch(target)
         try:
             atomic_write(target, text.encode("utf-8"))
         except Exception as exc:  # noqa: BLE001
@@ -198,7 +201,7 @@ class ChromeReadPageTool(_ChromeTool):
         )
 
 
-@tool_parameters(tool_parameters_schema(ref=IntegerSchema("element ref from the last snapshot"), required=["ref"]))
+@tool_parameters(tool_parameters_schema(ref=IntegerSchema(description="element ref from the last snapshot"), required=["ref"]))
 class ChromeClickTool(_ChromeTool):
     """Tocca un elemento nella scheda di Chrome."""
 
@@ -213,7 +216,7 @@ class ChromeClickTool(_ChromeTool):
 
 @tool_parameters(
     tool_parameters_schema(
-        ref=IntegerSchema("the text field's ref"),
+        ref=IntegerSchema(description="the text field's ref"),
         text=StringSchema("what to type, replacing what is there"),
         required=["ref", "text"],
     )
