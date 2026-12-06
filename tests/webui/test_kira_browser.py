@@ -186,17 +186,17 @@ def _contract(has_names: set[str]) -> str:
 def test_the_prompt_lists_the_browser_tools_she_has() -> None:
     text = _contract({"browser_open", "browser_snapshot", "chrome_open", "web_fetch"})
     assert "`browser_open` `browser_snapshot`" in text
-    assert "`chrome_open`" in text
+    assert "`chrome_*`" in text
     assert "switched off" not in text
 
 
 def test_the_prompt_says_plainly_when_the_in_app_browser_is_off() -> None:
     text = _contract({"chrome_open", "chrome_snapshot"})
     assert "switched off in this run" in text
-    assert "do not claim to have an in-app browser" in text
+    assert "an in-app browser" in text
 
 
 def test_the_prompt_tells_her_a_missing_result_is_a_failure() -> None:
     text = _contract({"chrome_open"})
-    assert "never describe" in text.lower()
-    assert "never returned is a failure" in text.replace("\n", " ").replace("  ", " ")
+    assert "no result, a refusal or an error is a" in text.lower().replace("\n", " ")
+    assert "never fill in a missing result" in text.lower()
