@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+from typing import Any
 
 from loguru import logger
 
@@ -21,7 +22,7 @@ from jenny.runtime.context import get_android_context
 from jenny.runtime.lifecycle import IdleReport
 
 
-def _bridge(context: object) -> object:
+def _bridge(context: Any) -> Any:
     """L'istanza del ponte Kotlin. Importabile solo sotto Chaquopy."""
     from java import jclass  # type: ignore[import-not-found]
 
