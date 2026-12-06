@@ -31,7 +31,9 @@
   // telefono, italiano o inglese. Non piu' `localStorage.locale`, che solo il
   // selettore tolto dall'officina scriveva (v. shared/i18n.js).
   var nav = navigator.language || '';
-  document.documentElement.lang = nav.indexOf('it') === 0 ? 'it' : 'en';
+  var lang = nav.indexOf('it') === 0 ? 'it' : (nav.indexOf('ar') === 0 ? 'ar' : 'en');
+  document.documentElement.lang = lang;
+  document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
 
   // Mascotte, taglia: anti-flash come il tema. Il default CSS vale solo per
   // 'sm', quindi senza questo chi ha scelto un'altra taglia vedrebbe Jenny

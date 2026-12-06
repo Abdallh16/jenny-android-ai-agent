@@ -21,7 +21,7 @@ class I18n {
 
   detectLocale() {
     const nav = navigator.language;
-    const supported = ['it', 'en'];
+    const supported = ['it', 'en', 'ar'];
     return supported.find(s => s === nav) || supported.find(s => nav.startsWith(s)) || 'en';
   }
 
