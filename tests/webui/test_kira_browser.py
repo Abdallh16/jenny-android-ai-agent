@@ -160,9 +160,9 @@ def test_the_authorize_tool_never_claims_it_opened_anything() -> None:
 
 
 def test_the_kotlin_sign_in_never_returns_opened() -> None:
-    from pathlib import Path
+    from tests.support.kotlin_source import read_source
 
-    src = Path("android/app/src/main/java/com/flagdizero/jenny/McpOAuth.kt").read_text()
+    src = read_source("android/app/src/main/java/com/flagdizero/jenny/McpOAuth.kt")
     start = src[src.index("fun start("): src.index("fun complete(")]
     assert "Opened the sign-in page" not in start
     assert "WAITING FOR THE USER" in start and "$authUrl" in start
