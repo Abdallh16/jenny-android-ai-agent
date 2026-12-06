@@ -405,6 +405,30 @@ async def _root_notebook_tool(env: Env) -> Path:
 
 # Nome della superficie → sonda. Il MODULO è la chiave del controllo
 # strutturale qui sotto: una superficie nuova senza sonda fa fallire quello.
+async def _root_chrome(env: Env) -> Path:
+    """``chrome_read_page`` con ``path``: la radice e' quella sotto cui nasce il file."""
+    from unittest.mock import patch
+
+    from jenny.agent.tools import chrome as chrome_mod
+    from jenny.agent.tools.chrome import ChromeReadPageTool
+
+    async def fake_state() -> str:
+        return "on"
+
+    async def fake_read_page(cap: int) -> str:
+        return "contenuto della scheda"
+
+    tool = ChromeReadPageTool(workspace=env.ws)
+    with patch.object(chrome_mod.runtime, "state", fake_state), patch.object(
+        chrome_mod.runtime, "read_page", fake_read_page
+    ), patch.object(chrome_mod, "mark_untrusted", lambda *a, **k: None):
+        out = await tool.execute(path="notes/probe.txt")
+    assert "Saved" in out, out
+    created = list(env.tmp.rglob("notes/probe.txt"))
+    assert len(created) == 1, f"un solo file atteso, trovati {created}"
+    return created[0].parents[1]
+
+
 _SURFACES: dict[str, tuple[str, Callable[[Env], Awaitable[Path]]]] = {
     "filesystem (write_file/edit_file/apply_patch)": ("filesystem.py", _root_filesystem),
     "python_exec builtins (write_file/append_file)": (
@@ -421,6 +445,7 @@ _SURFACES: dict[str, tuple[str, Callable[[Env], Awaitable[Path]]]] = {
     "cron del quaderno (add)": ("cron.py", _root_cron),
     "board (l'editore dei quaderni)": ("board.py", _root_board_tool),
     "notebook (remove_pages)": ("notebook.py", _root_notebook_tool),
+    "chrome_read_page (salvataggio)": ("chrome.py", _root_chrome),
 }
 
 
@@ -512,6 +537,14 @@ _ASKS_FOR_OTHERS = frozenset({"place_files.py", "spawn.py"})
 # ricevono da chi le chiama (``note``, che ha la sua sonda).
 _ASKS_WITHOUT_WRITING = frozenset({"journal.py"})
 
+# Chi chiede la radice solo per risolvere la **sorgente** e scrive fuori:
+# `save_to_phone_folder` legge dal workspace e copia nella cartella visibile del
+# telefono (Download/Kira, via MediaStore), che non sta sotto la radice
+# scrivibile. Non e' una deroga: li' non c'e' nessuna radice da concordare.
+_ASKS_TO_RESOLVE_A_SOURCE: dict[str, str] = {
+    "visible_files.py": "legge dalla radice, scrive nella cartella visibile del telefono",
+}
+
 
 def test_every_module_that_asks_for_the_write_root_has_a_probe() -> None:
     """Un tool nuovo che chiama ``write_root()`` viene preso da questo test.
@@ -521,7 +554,7 @@ def test_every_module_that_asks_for_the_write_root_has_a_probe() -> None:
     """
     asking = {
         p.name for p in sorted(_TOOLS_DIR.glob("*.py")) if "write_root" in _attribute_reads(p)
-    } - _ASKS_FOR_OTHERS - _ASKS_WITHOUT_WRITING
+    } - _ASKS_FOR_OTHERS - _ASKS_WITHOUT_WRITING - set(_ASKS_TO_RESOLVE_A_SOURCE)
     assert asking == _PROBED_MODULES, (
         "questi moduli chiedono la radice scrivibile e non hanno una sonda in "
         f"_SURFACES: {sorted(asking - _PROBED_MODULES)}; questi hanno una sonda ma non "

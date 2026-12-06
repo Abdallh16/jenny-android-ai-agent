@@ -49,6 +49,10 @@ _JOURNALED: dict[str, tuple[str, str]] = {
         "agent/tools/app_tool.py", "journal_touch sulla cartella della bozza",
     ),
     "agent/tools/download.py": ("agent/tools/download.py", "journal_touch sul file scaricato"),
+    "agent/tools/chrome.py": (
+        "agent/tools/chrome.py",
+        "journal_touch sul file salvato da chrome_read_page",
+    ),
     "agent/tools/journal.py": ("agent/tools/journal.py", "journal_touch sulla pagina del diario"),
     "agent/tools/place_files.py": (
         "agent/tools/place_files.py", "fenced_path → check_write, per le pagine indicate per nome",
@@ -83,6 +87,12 @@ _NOT_JOURNALED: dict[str, str] = {
         "non scrive file: sceglie lo scope su cui lavorerà l'aiutante, che ha il suo registro"
     ),
     "agent/tools/ssh_jobs.py": "stato locale dei job SSH, non un file del lavoro",
+    "agent/tools/visible_files.py": (
+        "copia un file del workspace nella cartella Download/Kira del telefono, che sta "
+        "fuori dalla radice: il registro rimette i file del workspace, e `touch` su un "
+        "percorso fuori radice non annota niente (v. WriteJournal._rel). La copia la "
+        "cancella l utente dal gestore file; il workspace resta intatto"
+    ),
     "agent/tools/ssh_transport.py": "stato locale del trasporto SSH",
     "apps/storage.py": (
         "i dati delle app li scrivono le azioni delle app (``use_app``), che ha solo il "
@@ -112,6 +122,7 @@ _OUTSIDE_UNDO: dict[str, tuple[str, str] | str] = {
     "agent/tools/app_update.py": ("agent/tools/app_update.py", "install_update"),
     "agent/tools/spawn.py": "non scrive: il lavoro dell'aiutante sta nel suo registro",
     "agent/tools/ssh_jobs.py": ("agent/tools/ssh.py", "ssh_job"),
+    "agent/tools/visible_files.py": ("agent/tools/visible_files.py", "save_to_phone_folder"),
     "agent/tools/ssh_transport.py": ("agent/tools/ssh.py", "ssh_exec, ssh_job, ssh_transfer"),
     "apps/storage.py": ("agent/tools/app_actions.py", "use_app, le azioni che scrivono"),
     "apps/executor.py": ("agent/tools/app_actions.py", "use_app, le azioni che scrivono"),

@@ -188,6 +188,14 @@ _ASKS_FOR_ITSELF = {
         "ssh_transfer down scrive nel workspace locale; exec, job e up scrivono sul "
         "remoto, altro asse, e restano aperti"
     ),
+    "agent/tools/chrome.py": (
+        "chrome_read_page con path salva la pagina nel workspace: un file dell utente, "
+        "e in sola lettura si rifiuta prima di risolverne il percorso"
+    ),
+    "agent/tools/visible_files.py": (
+        "save_to_phone_folder copia un file del workspace nella cartella visibile del "
+        "telefono: la copia e una scrittura dell agente, e in sola lettura si rifiuta"
+    ),
 }
 
 # Chi scrive ma **non deve** chiedere, con la ragione. Non è una lista di
@@ -621,6 +629,50 @@ async def _probe_ssh(root: Path, readonly: bool) -> str:
     return out
 
 
+async def _probe_chrome(root: Path, readonly: bool) -> str:
+    """``chrome_read_page`` con ``path``: salva la pagina nel workspace.
+
+    Il ponte e' finto in entrambe le direzioni (``state`` dice "on", ``read_page``
+    torna un testo): cosi' la sonda misura il cancello e non il telefono.
+    """
+    from unittest.mock import patch
+
+    from jenny.agent.tools import chrome as chrome_mod
+    from jenny.agent.tools.chrome import ChromeReadPageTool
+
+    async def fake_state() -> str:
+        return "on"
+
+    async def fake_read_page(cap: int) -> str:
+        return "contenuto della scheda"
+
+    tool = ChromeReadPageTool(workspace=root)
+    with _turn(root, readonly), patch.object(
+        chrome_mod.runtime, "state", fake_state
+    ), patch.object(chrome_mod.runtime, "read_page", fake_read_page), patch.object(
+        chrome_mod, "mark_untrusted", lambda *a, **k: None
+    ):
+        return await tool.execute(path="notes/probe.txt")
+
+
+async def _probe_visible_files(root: Path, readonly: bool) -> str:
+    """``save_to_phone_folder``: legge dalla radice e copia nella cartella visibile."""
+    from unittest.mock import patch
+
+    from jenny.agent.tools import visible_files as visible_mod
+    from jenny.agent.tools.visible_files import SaveToPhoneFolderTool
+
+    (root / "downloads").mkdir(parents=True, exist_ok=True)
+    (root / "downloads" / "probe.txt").write_text("x", encoding="utf-8")
+
+    async def fake_export(source: Path, name: str) -> str:
+        return f"Saved to Download/Kira/{name or Path(source).name}"
+
+    tool = SaveToPhoneFolderTool(workspace=root)
+    with _turn(root, readonly), patch.object(visible_mod.runtime, "export", fake_export):
+        return await tool.execute(path="downloads/probe.txt")
+
+
 _PROBES: dict[str, Probe] = {
     "agent/tools/download.py": _probe_download,
     "apps/storage.py": _probe_app_storage,
@@ -633,6 +685,8 @@ _PROBES: dict[str, Probe] = {
     "agent/tools/board.py": _probe_board,
     "agent/tools/notebook.py": _probe_notebook,
     "agent/tools/ssh.py": _probe_ssh,
+    "agent/tools/chrome.py": _probe_chrome,
+    "agent/tools/visible_files.py": _probe_visible_files,
 }
 
 

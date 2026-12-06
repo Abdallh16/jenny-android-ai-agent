@@ -57,6 +57,16 @@ class SaveToPhoneFolderTool(_VisibleFileTool):
         "(a document, a picture, a PDF you made). Returns the path and the size."
     )
 
+    def outside_undo(self, params: dict[str, Any]) -> dict[str, str] | None:
+        """La copia sta nella cartella del telefono, non nel workspace.
+
+        Il registro dell'annulla rimette i file del workspace: questa copia non
+        la vede. Si dichiara qui, cosi' il turno lo sa dire all'utente invece di
+        promettere un annulla che non arriva.
+        """
+        target = str(params.get("name") or params.get("path") or "")
+        return {"what": "copy", "label": target} if target else None
+
     async def execute(self, path: str, name: str = "", **kwargs: Any) -> Any:
         if current_turn_is_readonly():
             return READONLY_TOOL_REFUSAL

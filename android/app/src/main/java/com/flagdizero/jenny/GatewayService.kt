@@ -1090,7 +1090,12 @@ class GatewayService : Service() {
 
     private val sleepFallback = Runnable {
         if (!isRunning || !sleepRequested) return@Runnable
-        Log.w(TAG, "Python did not shut down in time: stopping the service anyway")
+        // `Log.e` e non `Log.w`: se Python non torna, il sonno e' avvenuto
+        // *senza* il drain (sessioni non scritte, snapshot mancato) e la sola
+        // traccia sarebbe il risparmio mancato. Deve saltare all'occhio in un
+        // dump di logcat, come ogni altra uscita anomala del gateway.
+        Log.e(TAG, "SLEEP HANG: python did not return within ${SLEEP_FALLBACK_MS}ms, " +
+            "stopping the service without a clean shutdown")
         sleepIfIdle("clean shutdown timed out")
     }
 
