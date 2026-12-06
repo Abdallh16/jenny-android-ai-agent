@@ -599,6 +599,11 @@ class AgentLoop(
         loader = ToolLoader()
         registered = loader.load(ctx, self.tools, scope=self.tool_scope)
 
+        from jenny.mcp.tools import McpAuthorize, McpManager
+        self._mcp_manager = McpManager(self.tools)
+        self.tools.register(self._mcp_manager)
+        self.tools.register(McpAuthorize())
+
         # MyTool needs runtime state reference — manual registration
         if self.tools_config.my.enable:
             self.tools.register(

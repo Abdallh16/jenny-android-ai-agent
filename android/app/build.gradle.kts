@@ -272,6 +272,7 @@ dependencies {
     // Chrome Custom Tabs: apre i link esterni della chat in un browser
     // in-app (con pulsante di chiusura) invece di dirottare la WebView SPA.
     implementation("androidx.browser:browser:1.7.0")
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
 
     // Multi-profile WebView (ProfileStore): la sessione di navigazione dei tool
     // browser_* tiene cookie e storage separati dal barattolo globale che usa

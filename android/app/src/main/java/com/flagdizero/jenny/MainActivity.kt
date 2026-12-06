@@ -785,6 +785,7 @@ class MainActivity : AppCompatActivity() {
         nativeExtensions = Extensions.all.associate { it.name to it.attach(this) }
         // Prima di un eventuale redirectToHome: il link passa alla copia home.
         capturePairLink(intent)
+        KiraMcpBridge.handle(this, intent)
         // Una ricreazione (onRenderProcessGone, un cambio di configurazione)
         // rilegge `intent`, che onNewIntent può aver sostituito con quello di
         // una notifica: chi è nata home lo resta, e lo dice lo stato salvato.
@@ -1111,6 +1112,7 @@ class MainActivity : AppCompatActivity() {
     override fun onNewIntent(intent: Intent?) {
         super.onNewIntent(intent)
         setIntent(intent)
+        if (KiraMcpBridge.handle(this, intent)) return
         // Un QR d'abbinamento inquadrato con Jenny già aperta: la pagina viene
         // avvisata e chiede il link (`shared/peer-link.js`).
         if (capturePairLink(intent)) {

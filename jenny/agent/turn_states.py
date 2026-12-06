@@ -258,6 +258,8 @@ class StateHandlersMixin:
         così i due path non possono divergere.
         """
         await self._sync_apps_and_notify()
+        if hasattr(self, "_mcp_manager"):
+            await self._mcp_manager.sync()
         self._set_tool_context(
             channel, chat_id, message_id, metadata, session_key=session_key,
         )

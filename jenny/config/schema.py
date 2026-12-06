@@ -605,6 +605,7 @@ class ToolsConfig(Base):
         default_factory=AndroidWebToolsConfig,
         validation_alias=AliasChoices("androidWeb", "android_web"),
     )
+    mcp: dict[str, dict[str, Any]] = Field(default_factory=dict)
     phone: PhoneConfig = Field(default_factory=PhoneConfig)
     python_exec: PythonExecConfig = Field(
         default_factory=PythonExecConfig,

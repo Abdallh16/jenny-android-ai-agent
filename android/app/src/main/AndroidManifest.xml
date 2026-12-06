@@ -204,6 +204,12 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="jenny" android:host="pair" />
             </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="kira" android:host="oauth" />
+            </intent-filter>
         </activity>
 
         <!-- Il lettore del QR d'abbinamento: lo apre solo la pagina Altre Jenny
