@@ -56,24 +56,24 @@ class KiraFilesBridge(private val context: Context) {
         } catch (e: Exception) {
             null
         }
-        val uri: Uri = inserted ?: return "Error: the phone refused a file in $folder()."
+        val uri: Uri = inserted ?: return "Error: the phone refused a file in ${folder()}."
         return try {
             resolver.openOutputStream(uri)?.use { out -> src.inputStream().use { it.copyTo(out) } }
-                ?: return "Error: could not write into $folder()."
+                ?: return "Error: could not write into ${folder()}."
             values.clear()
             values.put(MediaStore.MediaColumns.IS_PENDING, 0)
             resolver.update(uri, values, null, null)
             "Saved to ${folder()}/$display (${src.length()} bytes). The user can open it in any file manager."
         } catch (e: Exception) {
             try { resolver.delete(uri, null, null) } catch (_: Exception) { }
-            "Error: could not write into $folder(): ${e.javaClass.simpleName}"
+            "Error: could not write into ${folder()}: ${e.javaClass.simpleName}"
         }
     }
 
     private fun exportLegacy(src: File, display: String): String {
         return try {
             val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), FOLDER)
-            if (!dir.isDirectory && !dir.mkdirs()) return "Error: cannot create $folder() on this Android version."
+            if (!dir.isDirectory && !dir.mkdirs()) return "Error: cannot create ${folder()} on this Android version."
             val target = File(dir, display)
             src.inputStream().use { i -> target.outputStream().use { o -> i.copyTo(o) } }
             "Saved to ${folder()}/$display (${src.length()} bytes)."
