@@ -25,6 +25,39 @@ jobs:
         env:
           KS_B64: ${{ secrets.POCKET_KEYSTORE_B64 }}
         run: echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/pocket.jks"
+      # L'illustrazione di Kira e' dell'utente: nel repository sta solo cifrata
+      # (kira-art.enc), la passphrase sta nel secret KIRA_ART_KEY. Senza l'una o
+      # senza l'altra questo passo FALLISCE: un APK con l'arte di Jenny al posto
+      # di quella di Kira non deve poter uscire in silenzio, ed e' esattamente
+      # quel che succedeva prima di questo passo.
+      - name: Inject the artwork
+        env:
+          KIRA_ART_KEY: ${{ secrets.KIRA_ART_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "${KIRA_ART_KEY:-}" ]; then
+            echo "::error::KIRA_ART_KEY is not set: refusing to build with the upstream artwork"; exit 1
+          fi
+          if [ ! -f kira-art.enc ]; then
+            echo "::error::kira-art.enc is missing: refusing to build with the upstream artwork"; exit 1
+          fi
+          pip install --quiet cryptography pillow
+          python scripts/kira_art_crypt.py decrypt kira-art.enc "$RUNNER_TEMP/kira-art.jpg"
+          python - "$RUNNER_TEMP/kira-art.jpg" <<'PY'
+          import sys
+          from PIL import Image
+          image = Image.open(sys.argv[1])
+          print("artwork:", image.size, image.format)
+          image.verify()
+          PY
+          python scripts/kira_icon.py "$RUNNER_TEMP/kira-art.jpg"
+          python scripts/kira_mascot.py "$RUNNER_TEMP/kira-art.jpg"
+          # Le icone e le mascotte sono in .gitignore: se non sono cambiate, i
+          # generatori non hanno girato.
+          changed=$(git status --porcelain -- android/app/src/main/res android/image_source jenny/templates/ui/assets | wc -l)
+          echo "regenerated files: $changed"
+          test "$changed" -gt 0 || { echo "::error::the generators produced nothing"; exit 1; }
+
       - name: Build
         working-directory: android
         env:
@@ -41,19 +74,19 @@ jobs:
           "$BT/apksigner" verify --verbose --print-certs "$APK"
           "$BT/aapt2" dump badging "$APK" | grep -E "package:|sdkVersion|native-code|application-label:"
           unzip -l "$APK" | grep -oE "lib/[a-z0-9_-]+/" | sort | uniq -c
-          cp "$APK" kira-2.1.0-armv7.apk
-          sha256sum kira-2.1.0-armv7.apk | tee kira.sha256
+          cp "$APK" kira-2.1.0-kira1-armv7.apk
+          sha256sum kira-2.1.0-kira1-armv7.apk | tee kira.sha256
       - uses: actions/upload-artifact@v4
         with:
           name: kira-armv7
           path: |
-            kira-2.1.0-armv7.apk
+            kira-2.1.0-kira1-armv7.apk
             kira.sha256
       - name: Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release delete kira-2.1.0 --yes --cleanup-tag 2>/dev/null || true
-          gh release create kira-2.1.0 kira-2.1.0-armv7.apk kira.sha256 --target "$GITHUB_SHA" --prerelease \
-            --title "Kira 2.1.0 (armeabi-v7a)" \
-            --notes "Kira: a modified build of Jenny v2.1.0 (AGPL-3.0) with extra tools — Chrome fallback (chrome_*), a visible Download/Kira folder, and the original name, icon and package com.abdallah.pocketagent so it updates over Pocket Agent and keeps its data. See MODIFICATIONS.md. Not affiliated with flagDiZero."
+          gh release delete v2.1.0-kira1 --yes --cleanup-tag 2>/dev/null || true
+          gh release create v2.1.0-kira1 kira-2.1.0-kira1-armv7.apk kira.sha256 --target "$GITHUB_SHA" \
+            --title "Kira 2.1.0-kira1 (armeabi-v7a)" \
+            --notes "Kira: a modified build of Jenny v2.1.0 (AGPL-3.0) with extra tools. Chrome fallback (chrome_*), MCP with OAuth, browser watch and copy, a visible Download/Kira folder, Arabic interface with RTL, and a sleep-when-idle background lifecycle. Package com.abdallah.pocketagent with the same signing key as Pocket Agent, so it updates over it and keeps its data. See MODIFICATIONS.md. Not affiliated with flagDiZero."
