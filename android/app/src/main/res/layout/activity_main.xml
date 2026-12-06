@@ -42,7 +42,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="28dp"
                 android:fontFamily="sans-serif-medium"
-                android:text="Jenny"
+                android:text="Kira"
                 android:textColor="#f2ecff"
                 android:textSize="20sp" />
 

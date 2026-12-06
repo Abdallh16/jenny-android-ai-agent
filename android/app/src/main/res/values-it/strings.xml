@@ -1,20 +1,20 @@
 <resources>
-    <string name="gateway_notification_title">Jenny è attiva</string>
+    <string name="gateway_notification_title">Kira è attiva</string>
     <string name="gateway_notification_text">Pronta a rispondere e a eseguire le attività programmate</string>
     <string name="gateway_channel_name">Servizio in background</string>
-    <string name="gateway_channel_description">Mostrata mentre Jenny è attiva in background. Android la richiede e resta finché Jenny non viene fermata. Toccala per aprire Jenny.</string>
+    <string name="gateway_channel_description">Mostrata mentre Kira è attiva in background. Android la richiede e resta finché Kira non viene fermata. Toccala per aprire Kira.</string>
 
     <string name="restart_channel_name">Riavvio necessario</string>
-    <string name="restart_channel_description">Compare quando Android ha fermato Jenny in background e non le permette di ripartire da sola. Toccala per riavviarla.</string>
-    <string name="restart_notice_title">Jenny è ferma</string>
+    <string name="restart_channel_description">Compare quando Android ha fermato Kira in background e non le permette di ripartire da sola. Toccala per riavviarla.</string>
+    <string name="restart_notice_title">Kira è ferma</string>
     <string name="restart_notice_text">Tocca per riavviarla</string>
 
     <string name="alerts_channel_name">Avvisi</string>
-    <string name="alerts_channel_description">Promemoria e messaggi che Jenny manda di sua iniziativa</string>
+    <string name="alerts_channel_description">Promemoria e messaggi che Kira manda di sua iniziativa</string>
 
     <string name="reply_action_label">Rispondi</string>
-    <string name="reply_input_hint">Scrivi a Jenny…</string>
-    <string name="reply_failed_title">Jenny non ha ricevuto il messaggio</string>
+    <string name="reply_input_hint">Scrivi a Kira…</string>
+    <string name="reply_failed_title">Kira non ha ricevuto il messaggio</string>
     <string name="reply_failed_text">Non era attiva. Tocca per rimandarlo.</string>
     <string name="reply_retry_label">Rimanda</string>
     <string name="reply_user_name">Tu</string>
@@ -22,8 +22,8 @@
     <string name="peer_deny_label">No</string>
     <string name="peer_undo_label">Annulla</string>
 
-    <string name="floating_input_hint">Chiedi a Jenny…</string>
-    <string name="floating_not_running">Jenny non è attiva in questo momento.</string>
+    <string name="floating_input_hint">Chiedi a Kira…</string>
+    <string name="floating_not_running">Kira non è attiva in questo momento.</string>
     <string name="floating_no_reply">Nessuna risposta. Apri la chat per vedere com\'è andata.</string>
     <string name="floating_send">Invia</string>
     <string name="floating_open_app">Apri l’app</string>
@@ -32,11 +32,11 @@
     <string name="update_channel_name">Aggiornamenti dell\'app</string>
     <string name="update_channel_description">Mostrata quando un aggiornamento già scaricato aspetta la tua conferma per installarsi</string>
     <string name="update_notification_title">Aggiornamento pronto da installare</string>
-    <string name="update_notification_text">Tocca per confermare — poi Jenny riparte da sola</string>
+    <string name="update_notification_text">Tocca per confermare — poi Kira riparte da sola</string>
 
-    <string name="screen_service_label">Jenny — lettura dello schermo</string>
-    <string name="screen_service_summary">Jenny legge lo schermo solo quando tocchi la mascotte flottante</string>
-    <string name="screen_service_description">Quando tocchi la mascotte flottante, Jenny legge una volta l\'app che sta sotto — il testo, l\'indirizzo della pagina e uno screenshot di quella sola app — così puoi chiederle qualcosa o fargliela salvare. Non legge mai da sola, non tocca e non scrive niente, e salta le app che vietano gli screenshot, come quelle bancarie e le schede in incognito. La lettura resta sul telefono, in memoria, finché non la usa o non passano dieci minuti.</string>
+    <string name="screen_service_label">Kira — lettura dello schermo</string>
+    <string name="screen_service_summary">Kira legge lo schermo solo quando tocchi la mascotte flottante</string>
+    <string name="screen_service_description">Quando tocchi la mascotte flottante, Kira legge una volta l\'app che sta sotto — il testo, l\'indirizzo della pagina e uno screenshot di quella sola app — così puoi chiederle qualcosa o fargliela salvare. Non legge mai da sola, non tocca e non scrive niente, e salta le app che vietano gli screenshot, come quelle bancarie e le schede in incognito. La lettura resta sul telefono, in memoria, finché non la usa o non passano dieci minuti.</string>
     <string name="phone_ok_label">Ok</string>
     <string name="phone_always_label">Sempre</string>
     <string name="phone_no_label">No</string>
@@ -44,15 +44,15 @@
     <string name="phone_continue_label">Continua</string>
     <string name="phone_paused">In pausa: hai toccato lo schermo</string>
     <string name="phone_channel_name">Uso del telefono</string>
-    <string name="phone_channel_description">Cosa sta facendo Jenny sul telefono, con Ferma, mentre la pillola lo mostra a schermo</string>
+    <string name="phone_channel_description">Cosa sta facendo Kira sul telefono, con Ferma, mentre la pillola lo mostra a schermo</string>
     <string name="phone_paused_left">In pausa: hai lasciato l\'app</string>
 
-    <string name="hands_service_label">Jenny — usa il telefono</string>
-    <string name="hands_service_summary">Jenny apre le app, tocca e scrive al posto tuo, quando glielo chiedi</string>
-    <string name="hands_service_description">Quando chiedi a Jenny di fare qualcosa sul telefono, apre l\'app, legge lo schermo, tocca, scrive e scorre come faresti tu. Chiede prima di cominciare, puoi fermarla in ogni momento, e non scrive mai le password.</string>
+    <string name="hands_service_label">Kira — usa il telefono</string>
+    <string name="hands_service_summary">Kira apre le app, tocca e scrive al posto tuo, quando glielo chiedi</string>
+    <string name="hands_service_description">Quando chiedi a Kira di fare qualcosa sul telefono, apre l\'app, legge lo schermo, tocca, scrive e scorre come faresti tu. Chiede prima di cominciare, puoi fermarla in ogni momento, e non scrive mai le password.</string>
 
-    <string name="qr_scan_hint">Inquadra il QR dell\'altra Jenny</string>
-    <string name="qr_scan_not_jenny">Questo QR non è un codice di abbinamento di Jenny</string>
+    <string name="qr_scan_hint">Inquadra il QR dell\'altra Kira</string>
+    <string name="qr_scan_not_jenny">Questo QR non è un codice di abbinamento di Kira</string>
     <string name="qr_scan_no_camera">Per leggere il QR serve la fotocamera. Puoi anche scrivere il codice a mano.</string>
     <string name="qr_scan_failed">La fotocamera non è partita. Puoi scrivere il codice a mano.</string>
     <string name="qr_scan_close">Chiudi</string>
