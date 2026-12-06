@@ -104,9 +104,18 @@ export class HomePages {
          nell'HTML la chat e' la seconda, e senza questo il primo fotogramma
          sarebbe il cassetto. Solo il `transform` — `goTo` vorrebbe un guscio
          gia' costruito, e qui lo si sta ancora costruendo. */
-      this.track.style.transform = `translateX(${-this.index * 100}%)`;
+      this.track.style.transform = `translateX(${this._slideSign * this.index * 100}%)`;
       this._armSwipe();
     }
+  }
+
+  /** Il verso in cui la pista scorre: in RTL le pagine si dispongono da
+   *  destra a sinistra, quindi la casella `i` sta a `+i` larghezze, non a `-i`.
+   *  Senza questo, su un telefono arabo la chat finiva fuori schermo a sinistra
+   *  (composer a x=-903 su 430px, misurato il 06/12/2026). */
+  get _slideSign() {
+    if (!this.track) return -1;
+    return getComputedStyle(this.track).direction === 'rtl' ? 1 : -1;
   }
 
   /** Quante caselle ha la pista. */
@@ -247,7 +256,7 @@ export class HomePages {
     this.track.style.transition = animated
       ? `transform ${SLIDE_MS}ms cubic-bezier(.22,.61,.36,1)`
       : 'none';
-    this.track.style.transform = `translateX(${-target * 100}%)`;
+    this.track.style.transform = `translateX(${this._slideSign * target * 100}%)`;
     this._activateOnly(target);
     const entry = this.entry(target);
     /* La chat arriva **prima** che l'intestazione si ridisegni: il trasloco
@@ -750,19 +759,29 @@ export class HomePages {
            cerchio come le linguette dell'officina. Li' le voci sono quattro e
            note; qui quante siano lo decide l'utente, e girando in tondo fra
            dodici pagine non si sa piu' dove si e'. */
-        let offset = dx;
-        const toFirst = this.index === 0 && dx > 0;
-        const toLast = this.index === this.howMany - 1 && dx < 0;
+        /* `logical` positivo vuol dire «verso la casella dopo», comunque sia
+           messa la pista: in LTR il dito va a sinistra, in RTL pure. Il verso
+           della pista lo decide `_slideSign`. */
+        const sign = this._slideSign;
+        const logical = -dx;
+        let offset = sign * logical;
+        const toFirst = this.index === 0 && logical < 0;
+        const toLast = this.index === this.howMany - 1 && logical > 0;
         if (toFirst || toLast) {
-          offset = dx * PULL_PAST_END * 2;
+          offset = sign * logical * PULL_PAST_END * 2;
         }
-        const base = -this.index * trackWidth;
+        this._dragLogical = logical;
+        const base = sign * this.index * trackWidth;
         this.track.style.transform = `translateX(${(base + offset).toFixed(2)}px)`;
       },
 
       end: ({ direction, confirm }) => {
         this.track.style.willChange = '';
-        const step = confirm ? (direction === 'prev' ? -1 : +1) : 0;
+        /* Il verso viene da quanto la pista si e' mossa davvero: il `direction`
+           dell'iframe e' calcolato sul `dx` grezzo, che in RTL dice l'opposto. */
+        const moved = this._dragLogical || 0;
+        const step = confirm ? (moved < 0 ? -1 : +1) : 0;
+        this._dragLogical = 0;
         this.goTo(this.index + step);
       },
 
