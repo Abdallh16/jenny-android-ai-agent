@@ -26,6 +26,29 @@ Changes against upstream v2.1.0:
     every `download_file`: files the user asks for are also written to the
     shared `Download/Kira` folder through `MediaStore`, so they can be opened in
     any file manager. The workspace itself stays in private app storage.
+  - `mcp`, `mcp_authorize` and one dynamically discovered tool per remote tool:
+    remote MCP servers over streamable HTTP with a legacy SSE fallback. OAuth
+    (resource metadata, dynamic registration, PKCE, Chrome Custom Tabs, refresh)
+    and API tokens are kept in the Android Keystore, never in `config.json`.
+    Tool results are marked as untrusted content.
+  - `browser_copy`: clicks a site's own Copy button and captures the text
+    through an internal buffer, so the phone clipboard is never written.
+  - `browser_watch`: shows the running browser session full screen and
+    non-interactive, so the user can watch what the agent does. It is the same
+    WebView, not a second browser.
+- Browser session changes: a stale ref is repaired by role and accessible name
+  when exactly one element matches, and a click or type on a disabled element
+  fails instead of reporting success.
+- Interface translated into Arabic (`assets/i18n/ar.json`, native
+  `values-ar`), with right-to-left layout; English and Italian are unchanged.
+  The brand rename reaches the interface strings and the default assistant
+  name, which is now "Kira".
+- The launcher icon and the in-app mascot are derived from artwork supplied by
+  the owner of this build, who holds its rights. That artwork is **not** in this
+  repository: `scripts/kira_icon.py` and `scripts/kira_mascot.py` regenerate the
+  derived assets from a local copy before an APK is built, and `.gitignore`
+  keeps them out of git. A build from this repository alone therefore ships the
+  upstream Jenny artwork, not Kira's.
 - Added `.github/workflows/build-kira.yml`, which builds and signs the APK.
 
 The full source is this repository. LICENSE (AGPL-3.0) and all notices are

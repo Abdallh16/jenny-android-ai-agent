@@ -133,3 +133,13 @@ exp/
 # del modello citano anche il workspace dell'emulatore, che non e' inventato
 # del tutto. Nel repo vanno solo i tassi (baseline.json).
 scripts/behaviour/baseline-runs.json
+
+# L'arte di Kira e' dell'utente e non ha una licenza: non entra in git.
+# La rigenerano `scripts/kira_icon.py` e `scripts/kira_mascot.py` prima della
+# compilazione dell'APK, partendo dal file originale che resta fuori dal repo.
+android/app/src/main/res/drawable-nodpi/kira_artwork.png
+android/app/src/main/res/mipmap-*/ic_launcher.png
+android/app/src/main/res/mipmap-*/ic_launcher_round.png
+android/app/src/main/res/mipmap-*/ic_launcher_foreground.png
+android/app/src/main/res/mipmap-*/ic_launcher_background.png
+android/app/src/main/res/drawable-nodpi/ic_notification_large.png
