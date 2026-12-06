@@ -697,7 +697,8 @@
         "web_off": "Off: web access is off. Turn on Web search above, then restart the app.",
         "no_android": "Only on the Android app.",
         "no_bridge": "Not available: this phone's WebView did not load.",
-        "unknown": "Could not check."
+        "unknown": "Could not check.",
+        "module_missing": "Not available: the browser module did not load on this phone."
       }
     }
   },

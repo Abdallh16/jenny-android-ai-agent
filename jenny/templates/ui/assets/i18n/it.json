@@ -697,7 +697,8 @@
         "web_off": "Spento: l'accesso al web e' spento. Accendi la ricerca web qui sopra e riavvia l'app.",
         "no_android": "Solo nell'app Android.",
         "no_bridge": "Non disponibile: la WebView di questo telefono non si e' caricata.",
-        "unknown": "Non riesco a controllare."
+        "unknown": "Non riesco a controllare.",
+        "module_missing": "Non disponibile: il modulo del browser non si e' caricato su questo telefono."
       }
     }
   },

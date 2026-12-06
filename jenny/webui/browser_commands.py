@@ -70,16 +70,18 @@ async def browser_status(ctx: CommandContext, params: Mapping[str, Any]) -> dict
     ``browser_*`` non si registrano finche' non lo si accende e si riavvia) ·
     ``no_android`` · ``no_bridge`` (la classe nativa non si carica).
     """
+    try:
+        from jenny.agent.tools import browser
+    except Exception as exc:  # modulo che sul telefono non si carica
+        return {"ok": True, "state": "module_missing", "detail": str(exc)[:200]}
     if not _android_context():
         return {"ok": True, "state": "no_android"}
     if not _web_enabled():
         return {"ok": True, "state": "web_off"}
     try:
-        from jenny.agent.tools import browser
-
         browser._resolve_bridge_class()
-    except Exception:
-        return {"ok": True, "state": "no_bridge"}
+    except Exception as exc:  # la classe nativa non si trova
+        return {"ok": True, "state": "no_bridge", "detail": str(exc)[:200]}
     return {"ok": True, "state": "ready"}
 
 

@@ -1528,7 +1528,7 @@ export class SettingsController {
     }
     if (this._stale(gen)) return;
     const status = block.querySelector('#browser-status');
-    const known = ['ready', 'web_off', 'no_android', 'no_bridge'];
+    const known = ['ready', 'web_off', 'no_android', 'no_bridge', 'module_missing'];
     if (status) status.textContent = i18n.t(`settings.browser.status.${known.includes(state) ? state : 'unknown'}`);
     const open = block.querySelector('#browser-open');
     if (open) {
