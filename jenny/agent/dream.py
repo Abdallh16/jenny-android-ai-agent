@@ -430,7 +430,7 @@ def _has_board(place: Place) -> bool:
 def build_prompt(material: Material) -> str:
     place = material.place
     said = "\n".join(
-        f"{'User' if who == 'user' else 'Jenny'}: {text}" for who, text in material.said
+        f"{'User' if who == 'user' else 'Kira'}: {text}" for who, text in material.said
     ) if material.spoke else ""
     blocks: list[str] = []
     for title, rel, notes in material.waiting[:_WAITING_PAGES_SHOWN]:

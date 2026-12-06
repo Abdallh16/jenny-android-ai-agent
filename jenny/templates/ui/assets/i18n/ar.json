@@ -740,7 +740,7 @@
   },
   "launcher": {
     "kindSkill": "مهارة",
-    "kindكيراApp": "كيرا التطبيق",
+    "kindJennyApp": "كيرا التطبيق",
     "kindAndroidApp": "تطبيق أندرويد",
     "loading": "جار التحميل...",
     "empty": "لا يوجد تطبيق أو كيرا تطبيق لفتحه.",
@@ -1394,8 +1394,8 @@
       "helperStopNamed": "أوقف شخصيتي الصغيرة: {label}",
       "helperStoppedByYou": "لقد أوقفت شخصيتي الصغيرة: {label}",
       "helperStoppedByYouUnnamed": "لقد أوقفت ميني أنا",
-      "helperStoppedByكيرا": "أوقفت شخصيتي الصغيرة: {label}",
-      "helperStoppedByكيراUnnamed": "لقد أوقفت ميني أنا",
+      "helperStoppedByJenny": "أوقفت شخصيتي الصغيرة: {label}",
+      "helperStoppedByJennyUnnamed": "لقد أوقفت ميني أنا",
       "stopSheet": {
         "title": "إيقاف ميني أنا \"{label}\"؟",
         "titleUnnamed": "وقف ميني لي؟",

@@ -892,7 +892,7 @@ async def save_onboarding(
     api_key = (data.get("api_key") or "").strip()
     api_base = normalize_api_base(data.get("api_base")) or ""
     model = (data.get("model") or "").strip()
-    bot_name = (data.get("bot_name") or "Jenny").strip()
+    bot_name = (data.get("bot_name") or "Kira").strip()
     bot_icon = (data.get("bot_icon") or "✿").strip()
     skip_probe = str(data.get("skip_probe") or "").strip().lower() in {"1", "true", "yes"}
 

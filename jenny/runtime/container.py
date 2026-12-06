@@ -1113,7 +1113,7 @@ class GatewayContainer:
 
             def show_remote(cid: str, peer_name: str, ask: dict[str, Any]) -> None:
                 name = current_bot_name()
-                title = say("phone.peer_ask_title", peer=peer_name or "Jenny", name=name,
+                title = say("phone.peer_ask_title", peer=peer_name or "Kira", name=name,
                             app=ask["app"])
                 if ask["kind"] == "costly":
                     body = say("phone.costly_title", name=name, what=ask["what"], app=ask["app"])

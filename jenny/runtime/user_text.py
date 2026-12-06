@@ -629,7 +629,7 @@ def _language_from_config() -> str:
         return _FALLBACK_LANGUAGE
 
 
-DEFAULT_BOT_NAME = "Jenny"
+DEFAULT_BOT_NAME = "Kira"
 
 
 def current_bot_name() -> str:

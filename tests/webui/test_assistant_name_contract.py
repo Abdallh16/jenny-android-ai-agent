@@ -30,7 +30,7 @@ def test_the_shared_name_falls_back_and_tells_who_listens() -> None:
         "import assert from 'node:assert/strict';\n"
         f"const {{ botName, DEFAULT_BOT_NAME }} = await import('{BOT_NAME_JS.as_uri()}');\n"
         """
-assert.equal(botName.get(), 'Jenny');
+assert.equal(botName.get(), 'Kira');
 const heard = [];
 const off = botName.onChange((n) => heard.push(n));
 botName.set('Nora');
@@ -39,7 +39,7 @@ botName.set('   ');
 assert.deepEqual(heard, ['Nora', DEFAULT_BOT_NAME], 'un cambio detto due volte, o uno perso');
 off();
 botName.set('Ada');
-assert.deepEqual(heard, ['Nora', 'Jenny']);
+assert.deepEqual(heard, ['Nora', 'Kira']);
 assert.equal(botName.get(), 'Ada');
 """
     )
@@ -83,10 +83,10 @@ def test_the_workshop_reads_her_name_where_it_names_her() -> None:
 
 
 def test_the_app_keeps_its_own_name() -> None:
-    """La pillola «⌂ Jenny» porta alla casa, cioè all'app: quella resta Jenny."""
-    for locale in ("en", "it"):
+    """La pillola «⌂ Kira» porta alla casa, cioè all'app: quella resta Kira."""
+    for locale in ("en", "it", "ar"):
         data = json.loads((ASSETS / "i18n" / f"{locale}.json").read_text(encoding="utf-8"))
-        assert "Jenny" in data["workshop"]["homePill"]
+        assert ("Kira" in data["workshop"]["homePill"] or "كيرا" in data["workshop"]["homePill"])
 
 
 def test_what_speaks_of_her_carries_her_name_too() -> None:

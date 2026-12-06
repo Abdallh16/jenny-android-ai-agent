@@ -573,7 +573,7 @@ class PeerLink:
         await self._save_peer(
             peer_id,
             secret,
-            name=clean_name(first.get("name")) or "Jenny",
+            name=clean_name(first.get("name")) or "Kira",
             host=text_field(first, "host", limit=253),
             ip=remote_ip or text_field(first, "ip", limit=45),
             port=port if isinstance(port, int) and 0 < port < 65536 else self.port,

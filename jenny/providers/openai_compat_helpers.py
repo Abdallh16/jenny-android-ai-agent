@@ -31,7 +31,7 @@ _STANDARD_TC_KEYS = frozenset({"id", "type", "index", "function"})
 _STANDARD_FN_KEYS = frozenset({"name", "arguments"})
 _DEFAULT_OPENROUTER_HEADERS = {
     "HTTP-Referer": "https://github.com/flagdizero/jenny-android-ai-agent",
-    "X-OpenRouter-Title": "Jenny",
+    "X-OpenRouter-Title": "Kira",
     "X-OpenRouter-Categories": "android-agent,personal-agent",
 }
 _KIMI_THINKING_MODELS: frozenset[str] = frozenset({
