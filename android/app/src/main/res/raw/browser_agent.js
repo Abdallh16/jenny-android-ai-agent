@@ -11,7 +11,7 @@
 // bridge il danno è già fatto — nessuno tronca il risultato di un tool a valle
 // (context_governor taglia la cronologia, non la singola risposta).
 (function (ARGS) {
-  var J = (window.__jenny = window.__jenny || { v: 0, n: 0, refs: {}, prev: null });
+  var J = (window.__jenny = window.__jenny || { v: 0, n: 0, refs: {}, meta: {}, prev: null, clip: '', clipArmed: false });
 
   // ---------------------------------------------------------------- visibilità
 
@@ -244,7 +244,7 @@
     // di troppo e il browser_read successivo veniva respinto.
     // La protezione resta: un elemento sostituito sotto non e' piu' connesso al
     // documento, e resolve() lo rifiuta lo stesso.
-    if (J.v !== version) { J.v = version; J.refs = {}; J.prev = null; J.n = 0; }
+    if (J.v !== version) { J.v = version; J.refs = {}; J.meta = {}; J.prev = null; J.n = 0; }
 
     var items = collect();
     var n = 0;
@@ -265,6 +265,7 @@
         ref = version + ':e' + (J.n++);
         n++;
         J.refs[ref] = item.el;
+        J.meta[ref] = { role: item.role, name: item.name };
         // Ruolo e nome tornano anche a parte, non solo dentro il testo: la
         // politica su cosa si puo' cliccare e dove si puo' scrivere sta in
         // Python, dove si puo' testare, ma il nome accessibile lo sa solo la
@@ -410,6 +411,11 @@
           var res = resolve(st.ref);
           if (res.error) { r.error = res.error; results.push(r); break; }
           var el = res.el;
+          if (res.repaired) r.repaired = true;
+          if (isDisabled(el)) {
+            r.error = 'this element is disabled on the page — it cannot be used now';
+            results.push(r); break;
+          }
           if (a === 'click') {
             el.scrollIntoView({ block: 'center' });
             if (el.tagName === 'A' && el.getAttribute('href')) navHint = true;
@@ -525,8 +531,33 @@
 
   // ---------------------------------------------------------------- dispatch
 
+  // Buffer di copia interno: il sito "copia", noi catturiamo, la clipboard
+  // del telefono non viene mai toccata.
+  function copyStart() {
+    J.clip = '';
+    if (!J.clipArmed) {
+      J.clipArmed = true;
+      document.addEventListener('copy', function (e) {
+        try {
+          var t = String(document.getSelection() || '');
+          if (t) { J.clip = t; if (e.preventDefault) e.preventDefault(); }
+        } catch (err) { /* la selezione non era leggibile */ }
+      }, true);
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText = function (t) { J.clip = String(t); return Promise.resolve(); };
+        }
+      } catch (err) { /* clipboard non patchabile: resta l'evento copy */ }
+    }
+    return { armed: true };
+  }
+
+  function copyRead() { return { text: J.clip || '' }; }
+
   try {
     if (ARGS.op === 'snapshot') return JSON.stringify(snapshot(ARGS));
+    if (ARGS.op === 'copyStart') return JSON.stringify(copyStart());
+    if (ARGS.op === 'copyRead') return JSON.stringify(copyRead());
     if (ARGS.op === 'act') return JSON.stringify(act(ARGS));
     if (ARGS.op === 'read') return JSON.stringify(read(ARGS));
     return JSON.stringify({ error: 'unknown op: ' + ARGS.op });

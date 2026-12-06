@@ -38,6 +38,13 @@ def test_it_and_en_have_the_same_keys() -> None:
     assert en_keys - it_keys == set(), "chiavi presenti solo in en.json"
 
 
+def test_ar_and_en_have_the_same_keys() -> None:
+    ar_keys = _flatten(_load("ar"))
+    en_keys = _flatten(_load("en"))
+    assert ar_keys - en_keys == set(), "chiavi presenti solo in ar.json"
+    assert en_keys - ar_keys == set(), "chiavi presenti solo in en.json"
+
+
 def test_subagent_panel_strings_exist_in_both_locales() -> None:
     """Il pannello subagent non deve avere stringhe hardcoded nel JS."""
     expected = {

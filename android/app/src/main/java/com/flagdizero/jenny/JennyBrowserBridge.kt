@@ -861,6 +861,12 @@ class JennyBrowserBridge(context: Context, slot: Int) {
         return runAgent(args, timeoutSeconds)
     }
 
+    fun copyStart(timeoutSeconds: Long = DEFAULT_TIMEOUT_SECONDS): String =
+        runAgent("""{"op":"copyStart"}""", timeoutSeconds)
+
+    fun copyRead(timeoutSeconds: Long = DEFAULT_TIMEOUT_SECONDS): String =
+        runAgent("""{"op":"copyRead"}""", timeoutSeconds)
+
     private fun quote(s: String): String = org.json.JSONObject.quote(s)
 
     /** `{"error":"…"}`, la risposta che Python legge come un fallimento. */

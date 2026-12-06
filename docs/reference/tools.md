@@ -18,7 +18,7 @@ Below, tools are grouped into eleven categories. Each entry gives the exact tool
 
 ### Reading the "Config" line — a toggle is not the only gate
 
-Fifteen of the tools below are marked **subagent-only**. The config toggle on their line still applies, but with `agents.defaults.orchestratorMode` at its default of `true` it is not the gate you'll hit first: the tool is simply absent from the agent you talk to, and the work reaches it by delegation. Those fifteen are `write_file`, `edit_file`, `apply_patch`, `find_files`, `python_exec`, `write_stdin`, `list_exec_sessions`, `web_search`, `web_fetch`, `download_file`, and the five `browser_*` tools. Set `orchestratorMode` to `false` and the main agent loads the `core` scope instead, which has all of them.
+Fifteen of the tools below are marked **subagent-only**. The config toggle on their line still applies, but with `agents.defaults.orchestratorMode` at its default of `true` it is not the gate you'll hit first: the tool is simply absent from the agent you talk to, and the work reaches it by delegation. Those fifteen are `write_file`, `edit_file`, `apply_patch`, `find_files`, `python_exec`, `write_stdin`, `list_exec_sessions`, `web_search`, `web_fetch`, `download_file`, and the six `browser_*` tools. Set `orchestratorMode` to `false` and the main agent loads the `core` scope instead, which has all of them.
 
 ---
 
@@ -441,7 +441,7 @@ Starts a subagent to work a task in the background and reports the result back i
 
 - Parameters: `task` (required), `label` (display name), `agent_type` (which kind of subagent — see below), `notebook` (the notebook the helper works in, by name, when it is not the place you are in), `app` (for an `app-builder`: the slug of the app it works on), `quick` (mark a short job), `steps` (1–60: how many model calls the subagent may make; without it the type's default applies, and it never goes past the type's cap), `temperature` (0.0–2.0, optional override).
 - **Concurrency defaults to 3** (`agents.defaults.maxConcurrentSubagents`), and **one slot is always kept free for short jobs**: an ordinary `spawn` may occupy at most `maxConcurrentSubagents - 1` slots. Past that the call is rejected outright with "concurrency limit reached" — there is no queue. A `quick=true` spawn may use the reserved slot.
-- A subagent only gets tools scoped `subagent`: file tools (including `apply_patch`), search, `python_exec` (plus its session tools `write_stdin`/`list_exec_sessions`), the web tools and the five `browser_*` tools, `download_file`, `get_location`, `note`, introspection, and logs. It explicitly does **not** get `spawn` (no subagents spawning subagents), `cron`, `message`, `my`, or `ui_view`.
+- A subagent only gets tools scoped `subagent`: file tools (including `apply_patch`), search, `python_exec` (plus its session tools `write_stdin`/`list_exec_sessions`), the web tools and the six `browser_*` tools, `download_file`, `get_location`, `note`, introspection, and logs. It explicitly does **not** get `spawn` (no subagents spawning subagents), `cron`, `message`, `my`, or `ui_view`.
 - The **agent type** narrows that scope further, and comes with its own role prompt plus sampling defaults:
 
 | `agent_type` | Tools | Temp. | Max iterations | Notes |
@@ -738,6 +738,10 @@ Runs a **sequence** of actions and returns what changed. Filling a form is one c
 Each step has an `action` — `click`, `type`, `select`, `press`, `scroll` or `wait` — and the fields that action uses: `ref` (an element from the last snapshot; `click`/`type`/`select`), `text` (`type`), `value` (`select`), `key` (`press`, default `Enter`), `direction` (`up`/`down`) and `amount` (`scroll`, in screenfuls, capped at 10), `ms` (`wait`).
 
 Two guards run **before** the page is touched, and refuse the whole call rather than one step: a step never types into a password field (credentials are typed by you, on the phone), and a click — or an `Enter` that would submit a form — on something that costs money, deletes or signs in is refused until you have agreed, after which the step is repeated with `confirm: true`.
+
+### browser_copy
+
+Clicks a site's own Copy button and captures what it copies through an **internal buffer** — the phone's clipboard is never written, and the page's `navigator.clipboard.writeText` is diverted while the capture is armed. Takes `ref` (the copy button from the last snapshot). Use it for codes, long answers and anything the site offers to copy. The captured text is returned as untrusted page content.
 
 ### browser_read
 

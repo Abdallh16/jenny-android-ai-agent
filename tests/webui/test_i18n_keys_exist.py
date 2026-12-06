@@ -21,7 +21,7 @@ from pathlib import Path
 from support.js_harness import ROOT, UI
 
 EXTENSIONS = ROOT / "jenny_extensions"
-LOCALES = ("it", "en")
+LOCALES = ("it", "en", "ar")
 
 _JS_KEY = re.compile(r"""\bi18n\.t\(\s*['"]([A-Za-z][\w-]*(?:\.[\w-]+)+)['"]""")
 _HTML_KEY = re.compile(r"""\bdata-i18n(?:-[a-z]+)?=["']([A-Za-z][\w-]*(?:\.[\w-]+)+)["']""")

@@ -51,7 +51,7 @@ class RemoteTool(Tool):
         if current_turn_is_readonly():
             return READONLY_TOOL_REFUSAL
         result = await self.client.request("tools/call", {"name": self.spec["name"], "arguments": kwargs})
-        mark_untrusted()
+        mark_untrusted(f"mcp:{self.server}")
         return "[Untrusted MCP response from " + self.server + "]\n" + json.dumps(result, ensure_ascii=False)
 
 
