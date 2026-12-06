@@ -1303,6 +1303,11 @@ class MainActivity : AppCompatActivity() {
             notebookChatOnScreen = notebook
             if (onChat || notebook != null) NotifierBridge.clearAlerts(this, "resume-on-chat", notebook)
         }
+        // La richiesta una-tantum su batteria e sveglie precise: qui e non
+        // altrove perche' questo e' l'unico punto che vede il RITORNO dalla
+        // schermata di sistema, ed e' li' che si aggancia il secondo passo
+        // (v. KiraPowerAsk).
+        KiraPowerAsk.maybeAsk(this, onboardingOnScreen = isOnboardingOnScreen())
         // Pacchetti installati/disinstallati mentre eravamo dietro (tipicamente
         // l'uninstaller di sistema): ora la SPA può aggiornare la griglia.
         flushPackageNotices()
@@ -1533,6 +1538,13 @@ class MainActivity : AppCompatActivity() {
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
                 if (mainFrameError) return
+                // Prima del `loaded`: il primo documento puo' essere
+                // l'onboarding, e in quel caso la richiesta va rimandata alla
+                // prima schermata vera (v. KiraPowerAsk.maybeAsk).
+                KiraPowerAsk.maybeAsk(
+                    this@MainActivity,
+                    onboardingOnScreen = url?.contains("onboarding.html") == true,
+                )
                 if (loaded) return
                 loaded = true
                 view?.visibility = View.VISIBLE
@@ -1639,6 +1651,11 @@ class MainActivity : AppCompatActivity() {
      * passano. Allargarlo a tutto il path sotto il gateway sarebbe rinunciare
      * alla ragione per cui il blocco esiste.
      */
+    // L'onboarding e' la pagina davanti? Li' una finestra di sistema arriverebbe
+    // in mezzo alla configurazione (v. KiraPowerAsk.maybeAsk).
+    private fun isOnboardingOnScreen(): Boolean =
+        webView?.url?.contains("onboarding.html") == true
+
     private fun isShellDocument(path: String): Boolean {
         val base = GATEWAY_PATH.trimEnd('/')
         return path == GATEWAY_PATH ||
@@ -2491,13 +2508,7 @@ class MainActivity : AppCompatActivity() {
         /** Apre la richiesta di esenzione batteria: senza, il doze differisce
          *  cron e promemoria e rallenta il long-poll Telegram. */
         fun requestBatteryExemption() {
-            runOnUiThread {
-                val intent = Intent(
-                    android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
-                    Uri.parse("package:$packageName")
-                )
-                Intents.tryStart(this@MainActivity, intent, TAG, "battery exemption request")
-            }
+            KiraPowerAsk.requestBatteryExemption(this@MainActivity)
         }
 
         /** Apre la richiesta del permesso "sveglie precise" (Android 12+).
@@ -2517,18 +2528,8 @@ class MainActivity : AppCompatActivity() {
          *
          *  @return false quando la schermata non risulta raggiungibile: la UI
          *  allora lo dice, invece di lasciare il tap senza conseguenze. */
-        fun requestExactAlarmPermission(): Boolean {
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return false
-            val intent = Intent(
-                android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
-                Uri.parse("package:$packageName")
-            )
-            val reachable = canResolve(intent)
-            runOnUiThread {
-                Intents.tryStart(this@MainActivity, intent, TAG, "exact alarm permission request")
-            }
-            return reachable
-        }
+        fun requestExactAlarmPermission(): Boolean =
+            KiraPowerAsk.requestExactAlarmPermission(this@MainActivity)
 
         /** Il link d'abbinamento in attesa, una volta sola; `""` se non c'è. */
         fun takePairLink(): String {

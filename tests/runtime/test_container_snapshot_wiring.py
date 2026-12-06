@@ -7,6 +7,7 @@ di shutdown avviene DOPO il flush delle sessioni ed è fail-open.
 
 from __future__ import annotations
 
+import asyncio
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
@@ -68,6 +69,12 @@ def _bare_container(order: list[str], *, fail_shutdown: bool = False) -> Gateway
     container.snapshot = _RecordingSnapshot(order, fail_shutdown=fail_shutdown)
     container.channels = _FakeChannels()
     container._agent = _FakeAgent(order)
+    # Lo stato dello spegnimento voluto (v. ``GatewayContainer.request_stop``):
+    # qui non si chiede niente, ma ``run()`` lo legge nell'attesa dei worker e
+    # nel ``finally``, quindi un contenitore senza ``__init__`` deve fornirlo.
+    container._stop_event = asyncio.Event()
+    container._stop_reason = None
+    container._channels_stopped = False
     return container
 
 

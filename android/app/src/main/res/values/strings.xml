@@ -89,4 +89,8 @@
     <string name="kira_working_text">Answering, or running a task you set. It goes away when she sleeps.</string>
     <string name="kira_idle_title">Kira</string>
     <string name="kira_idle_text">Resting until the next scheduled task.</string>
+    <string name="kira_power_title">Keep Kira awake when the screen is off</string>
+    <string name="kira_power_body">Android saves battery by putting apps to sleep. When Kira is asleep, reminders arrive late and messages wait until you open the app. Allow Kira to stay awake in the background so they arrive on time. You can change this later in the phone settings.</string>
+    <string name="kira_power_allow">Allow</string>
+    <string name="kira_power_later">Not now</string>
 </resources>

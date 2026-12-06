@@ -28,6 +28,7 @@ quindi qui serve solo il numero, non un'altra sveglia.
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
 from typing import Any
 
@@ -189,3 +190,42 @@ def decide(report: IdleReport, *, now_ms: int, grace_ms: int = DEFAULT_GRACE_MS)
     if report.next_due_ms - now_ms <= max(0, grace_ms):
         return Decision(False, "scadenza entro la tolleranza: " + report.reason)
     return Decision(True, "prossima scadenza fra " + str((report.next_due_ms - now_ms) // 1000) + "s")
+
+
+@dataclass(frozen=True)
+class SleepAnswer:
+    """Cosa ha risposto Kotlin alla fotografia: dormire, e chi lo esegue."""
+
+    sleep: bool
+    shutdown: bool
+    reason: str
+
+
+def parse_sleep_answer(answer: str) -> SleepAnswer:
+    """Legge la risposta di Kotlin senza fidarsi: nel dubbio si resta su.
+
+    ``shutdown`` e' il campo su cui agisce il gateway, ed e' distinto da
+    ``sleep`` apposta: ``sleep`` dice che Kotlin ha deciso il sonno, ``shutdown``
+    dice che **tocca a Python spegnersi per bene** (drain dei turni, flush delle
+    sessioni, snapshot, chiusura del db) prima che il service scenda. Fermare il
+    service sotto un runtime ancora vivo lasciava Python e la WebView nel
+    processo, con i canali aperti: era il sonno che non risparmiava niente.
+
+    Una risposta vuota — host, test, CI, ponte assente — non e' un consenso a
+    spegnersi, e nemmeno un JSON illeggibile: si resta su e si riprova al giro
+    dopo.
+    """
+    if not answer:
+        return SleepAnswer(False, False, "")
+    try:
+        payload = json.loads(answer)
+    except (TypeError, ValueError):
+        return SleepAnswer(False, False, "")
+    if not isinstance(payload, dict):
+        return SleepAnswer(False, False, "")
+    reason = payload.get("reason")
+    return SleepAnswer(
+        sleep=payload.get("sleep") is True,
+        shutdown=payload.get("shutdown") is True,
+        reason=reason if isinstance(reason, str) else "",
+    )

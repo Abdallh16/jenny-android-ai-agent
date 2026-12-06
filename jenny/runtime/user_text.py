@@ -637,7 +637,7 @@ def current_bot_name() -> str:
 
     Letto da ``config.json`` a ogni chiamata come :func:`current_language`: la
     WebUI lo cambia da Impostazioni e vale dal turno dopo, senza riavvio.
-    ``Jenny`` se manca, è vuoto o non si legge.
+    ``Kira`` se manca, è vuoto o non si legge.
     """
     try:
         from jenny.config.loader import load_config

@@ -1888,6 +1888,16 @@ class AgentLoop(
             error_kind=error_kind,
         )
 
+    def request_stop(self) -> None:
+        """Chiedi al loop di uscire dal suo ``while`` al prossimo giro.
+
+        Non cancella niente: il loop esce fra un ``consume_inbound`` e l'altro
+        (un secondo al massimo) e il drain di ``GatewayContainer`` trova una
+        coda senza turni in volo, perche' chi chiama ha gia' atteso che non ce
+        ne fossero. E' la differenza fra uno spegnimento voluto e un cancel.
+        """
+        self._running = False
+
     async def run(self) -> None:
         """Run the agent loop, dispatching messages as tasks to stay responsive to /stop."""
         self._running = True

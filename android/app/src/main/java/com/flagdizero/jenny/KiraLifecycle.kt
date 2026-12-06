@@ -53,8 +53,12 @@ class KiraLifecycleBridge(private val context: Context) {
         if (nextDueMs > 0 && nextDueMs - System.currentTimeMillis() <= GRACE_MS) {
             return """{"sleep":false,"reason":"a job is due soon"}"""
         }
-        live.sleepIfIdle(reason)
-        return """{"sleep":true,"reason":${JSONObject.quote(reason)}}"""
+        // Non si scende qui: si dice a Python di spegnersi per bene, e sara'
+        // lui a tornare — allora il thread del gateway esce, e solo dopo il
+        // service scende (`requestSleep`). Fermare il service adesso lasciava
+        // Python e la WebView vivi nel processo con i canali aperti.
+        live.requestSleep(reason)
+        return """{"sleep":true,"shutdown":true,"reason":${JSONObject.quote(reason)}}"""
     }
 
     companion object {
