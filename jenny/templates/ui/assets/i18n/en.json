@@ -154,6 +154,30 @@
     "idle": "Idle"
   },
   "settings": {
+    "mcp": {
+      "title": "MCP servers",
+      "empty": "No servers yet. Add one below.",
+      "namePlaceholder": "name",
+      "add": "Add",
+      "refresh": "Check now",
+      "remove": "Remove",
+      "signIn": "Sign in",
+      "tools": "{n} tools",
+      "hint": "Sign-in happens in the browser and the token stays in the phone's keystore, never in the config.",
+      "loadFailed": "Could not read the MCP servers.",
+      "addIncomplete": "A name and an https address, both.",
+      "addFailed": "That server did not accept the address.",
+      "removeFailed": "Could not remove the server.",
+      "signInOpened": "Sign-in opened in the browser.",
+      "signInFailed": "Could not open the sign-in.",
+      "status": {
+        "ready": "Connected",
+        "disabled": "Off",
+        "unknown": "Not checked yet",
+        "needs_sign_in": "Needs sign-in",
+        "error": "Error"
+      }
+    },
     "saved": "Saved!",
     "webSearch": "Web Search",
     "system": "System",

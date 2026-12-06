@@ -107,6 +107,12 @@ export const rpc = {
     return send(`cron.${method}`, params);
   },
 
+  /** I server MCP (`mcp.add`, `mcp.remove`, `mcp.authorize`):
+   *  `jenny/webui/mcp_commands.py`. Scritture, quindi comandi e non route. */
+  mcp(method, params = {}) {
+    return send(`mcp.${method}`, params);
+  },
+
   /** La «Rete di casa» dell'officina (`network.add`, `network.remove`):
    *  `jenny/webui/network_commands.py`. */
   network(method, params = {}) {

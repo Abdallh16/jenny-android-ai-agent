@@ -154,6 +154,30 @@
     "idle": "Inattivo"
   },
   "settings": {
+    "mcp": {
+      "title": "Server MCP",
+      "empty": "Nessun server. Aggiungine uno qui sotto.",
+      "namePlaceholder": "nome",
+      "add": "Aggiungi",
+      "refresh": "Controlla ora",
+      "remove": "Rimuovi",
+      "signIn": "Accedi",
+      "tools": "{n} tool",
+      "hint": "L'accesso avviene nel browser e il token resta nel keystore del telefono, mai nel config.",
+      "loadFailed": "Non sono riuscita a leggere i server MCP.",
+      "addIncomplete": "Servono un nome e un indirizzo https.",
+      "addFailed": "Quel server non ha accettato l'indirizzo.",
+      "removeFailed": "Non sono riuscita a rimuovere il server.",
+      "signInOpened": "Accesso aperto nel browser.",
+      "signInFailed": "Non sono riuscita ad aprire l'accesso.",
+      "status": {
+        "ready": "Collegato",
+        "disabled": "Spento",
+        "unknown": "Mai controllato",
+        "needs_sign_in": "Serve l'accesso",
+        "error": "Errore"
+      }
+    },
     "saved": "Salvato!",
     "webSearch": "Ricerca web",
     "system": "Sistema",

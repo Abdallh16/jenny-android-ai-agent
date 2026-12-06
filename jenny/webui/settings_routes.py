@@ -141,12 +141,6 @@ class WebUISettingsRouter:
             return self._handle_update_status(request)
         if path == "/api/settings/mcp":
             return self._handle_mcp_status(request)
-        if path == "/api/settings/mcp/add":
-            return await self._handle_mcp_add(request)
-        if path == "/api/settings/mcp/remove":
-            return await self._handle_mcp_remove(request)
-        if path == "/api/settings/mcp/authorize":
-            return await self._handle_mcp_authorize(request)
         if path == "/api/telegram/status":
             return self._handle_telegram_status(request)
         if path == "/api/telegram/unpair":
@@ -483,50 +477,6 @@ class WebUISettingsRouter:
         except Exception:
             self.logger.exception("mcp status failed")
             return self._error_response(500, "failed to load MCP servers")
-
-    async def _handle_mcp_add(self, request: WsRequest) -> Response:
-        from jenny.webui.mcp_api import McpError, add_mcp_server
-
-        async def handler(query: QueryParams) -> dict[str, Any]:
-            try:
-                return await add_mcp_server(
-                    _query_param(query, "server"), _query_param(query, "url")
-                )
-            except McpError as exc:
-                raise WebUISettingsError(400, str(exc)) from exc
-
-        return await self._handle_mutation(
-            request, handler, "mcp add", failure="failed to add MCP server"
-        )
-
-    async def _handle_mcp_remove(self, request: WsRequest) -> Response:
-        from jenny.webui.mcp_api import McpError, remove_mcp_server
-
-        async def handler(query: QueryParams) -> dict[str, Any]:
-            try:
-                return await remove_mcp_server(_query_param(query, "server"))
-            except McpError as exc:
-                raise WebUISettingsError(400, str(exc)) from exc
-
-        return await self._handle_mutation(
-            request, handler, "mcp remove", failure="failed to remove MCP server"
-        )
-
-    async def _handle_mcp_authorize(self, request: WsRequest) -> Response:
-        from jenny.webui.mcp_api import McpError, authorize_mcp_server
-
-        async def handler(query: QueryParams) -> dict[str, Any]:
-            try:
-                opened = await authorize_mcp_server(
-                    _query_param(query, "server"), _query_param(query, "clientId")
-                )
-            except McpError as exc:
-                raise WebUISettingsError(400, str(exc)) from exc
-            return {"opened": True, "result": opened}
-
-        return await self._handle_mutation(
-            request, handler, "mcp authorize", failure="failed to open MCP sign-in"
-        )
 
 
 def _query_param(query: QueryParams, key: str) -> str:

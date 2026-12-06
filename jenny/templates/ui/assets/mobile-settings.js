@@ -389,6 +389,7 @@ export class SettingsController {
       system: () => this._group('system', i18n.t('settings.system'), this._renderSystem(d)),
       // Mani
       webSearch: () => this._group('webSearch', i18n.t('settings.webSearch'), this._renderWebSearch(d)),
+      mcp: () => this._group('mcp', i18n.t('settings.mcp.title'), this._renderMcp()),
       position: () => this._group('position', i18n.t('settings.location.section'), this._renderLocation(d)),
       ssh: () => this._group('ssh', i18n.t('settings.ssh.title'), this._renderSsh()),
       telegram: () => this._group('telegram', i18n.t('settings.telegram.title'), this._renderTelegram()),
@@ -1493,6 +1494,136 @@ export class SettingsController {
      è l'unica sezione con stato che vive fuori dal config (chiave sul disco,
      riga in known_hosts), e tenerla su una chiamata sua evita di far pagare
      quelle letture a ogni apertura delle impostazioni. */
+  /* ── Server MCP ────────────────────────────────────────────────────────
+     La pagina che l'utente non trovava (68044151): quali server ci sono, se
+     rispondono, quanti tool portano, e i tre bottoni che servono. Lo stato e'
+     quello dell'ultimo giro di scoperta — `unknown` quando non c'e' stato un
+     giro, che e' diverso da "rotto" e va detto diversamente. */
+
+  _renderMcp() {
+    return `<div id="mcp-block"><div class="settings-empty-state">${i18n.t('settings.loading')}</div></div>`;
+  }
+
+  async _loadMcp() {
+    const gen = this._gen;
+    if (!this.contentEl.querySelector('#mcp-block')) return;
+    let data;
+    try {
+      data = await api.getMcp();
+    } catch {
+      if (this._stale(gen)) return;
+      const failEl = this.contentEl.querySelector('#mcp-block');
+      if (failEl) {
+        failEl.innerHTML = `<div class="settings-empty-state">${i18n.t('settings.mcp.loadFailed')}</div>`;
+      }
+      return;
+    }
+    if (this._stale(gen)) return;
+    const blockEl = this.contentEl.querySelector('#mcp-block');
+    if (!blockEl) return;
+    this._mcp = data;
+    blockEl.innerHTML = this._renderMcpBlock(data);
+    this._wireMcpBlock();
+  }
+
+  _mcpStatusLabel(server) {
+    const known = ['ready', 'disabled', 'unknown', 'needs_sign_in', 'error'];
+    if (known.includes(server.status)) return i18n.t(`settings.mcp.status.${server.status}`);
+    return server.status;
+  }
+
+  _renderMcpBlock(data) {
+    const servers = (data && data.servers) || [];
+    const rows = servers.map((server) => {
+      const count = i18n.t('settings.mcp.tools').replace('{n}', String(server.tools || 0));
+      const signIn = server.status === 'needs_sign_in' && data.authorizeAvailable
+        ? `<button class="settings-action" type="button" data-mcp-auth="${escapeHtml(server.name)}">${i18n.t('settings.mcp.signIn')}</button>`
+        : '';
+      return `<div class="settings-row" data-mcp-row="${escapeHtml(server.name)}">
+        <div class="settings-row-main">
+          <span class="settings-row-name">${escapeHtml(server.name)}</span>
+          <span class="settings-row-hint">${escapeHtml(server.transport)} · ${count}</span>
+        </div>
+        <span class="settings-row-value" data-mcp-status="${escapeHtml(server.status)}">${escapeHtml(this._mcpStatusLabel(server))}</span>
+        ${signIn}
+        <button class="settings-action" type="button" data-mcp-remove="${escapeHtml(server.name)}">${i18n.t('settings.mcp.remove')}</button>
+      </div>`;
+    });
+    const empty = servers.length
+      ? ''
+      : `<div class="settings-empty-state">${i18n.t('settings.mcp.empty')}</div>`;
+    return `${rows.join('')}${empty}
+      <div class="settings-row" id="mcp-add">
+        <input class="settings-input" id="mcp-add-name" type="text" placeholder="${i18n.t('settings.mcp.namePlaceholder')}" />
+        <input class="settings-input" id="mcp-add-url" type="url" placeholder="https://" />
+        <button class="settings-action" type="button" id="mcp-add-go">${i18n.t('settings.mcp.add')}</button>
+      </div>
+      <button class="settings-action" type="button" id="mcp-refresh">${i18n.t('settings.mcp.refresh')}</button>
+      <div class="settings-row-hint">${i18n.t('settings.mcp.hint')}</div>`;
+  }
+
+  _wireMcpBlock() {
+    const block = this.contentEl.querySelector('#mcp-block');
+    if (!block) return;
+    block.querySelectorAll('[data-mcp-remove]').forEach((button) => {
+      button.addEventListener('click', async () => {
+        const name = button.getAttribute('data-mcp-remove');
+        if (!name) return;
+        try {
+          const res = await rpc.mcp('remove', { server: name });
+          this._mcp = res.mcp;
+        } catch {
+          showToast(i18n.t('settings.mcp.removeFailed'));
+          return;
+        }
+        const blockEl = this.contentEl.querySelector('#mcp-block');
+        if (blockEl) {
+          blockEl.innerHTML = this._renderMcpBlock(this._mcp);
+          this._wireMcpBlock();
+        }
+      });
+    });
+    block.querySelectorAll('[data-mcp-auth]').forEach((button) => {
+      button.addEventListener('click', async () => {
+        const name = button.getAttribute('data-mcp-auth');
+        if (!name) return;
+        try {
+          await rpc.mcp('authorize', { server: name });
+          showToast(i18n.t('settings.mcp.signInOpened'));
+        } catch {
+          showToast(i18n.t('settings.mcp.signInFailed'));
+        }
+      });
+    });
+    const refresh = block.querySelector('#mcp-refresh');
+    if (refresh) refresh.addEventListener('click', () => this._loadMcp());
+    const add = block.querySelector('#mcp-add-go');
+    if (add) {
+      add.addEventListener('click', async () => {
+        const nameEl = block.querySelector('#mcp-add-name');
+        const urlEl = block.querySelector('#mcp-add-url');
+        const name = (nameEl && nameEl.value || '').trim();
+        const url = (urlEl && urlEl.value || '').trim();
+        if (!name || !url) {
+          showToast(i18n.t('settings.mcp.addIncomplete'));
+          return;
+        }
+        try {
+          const res = await rpc.mcp('add', { server: name, url });
+          this._mcp = res.mcp;
+        } catch (error) {
+          showToast(String(error && error.message || i18n.t('settings.mcp.addFailed')));
+          return;
+        }
+        const blockEl = this.contentEl.querySelector('#mcp-block');
+        if (blockEl) {
+          blockEl.innerHTML = this._renderMcpBlock(this._mcp);
+          this._wireMcpBlock();
+        }
+      });
+    }
+  }
+
   _renderSsh() {
     return `<div id="ssh-block"><div class="settings-empty-state">${i18n.t('settings.loading')}</div></div>`;
   }
@@ -2799,6 +2930,9 @@ export class SettingsController {
     // sopra. Fuori da Memoria il contenitore non esiste e il metodo esce
     // subito.
     this._mountFile();
+
+    // MCP: la card si disegna subito e si riempie quando lo stato arriva.
+    this._loadMcp();
 
     // Telegram: in cassetto solo la riga. Il widget lo monta `_openTelegram`
     // quando il pannello si apre — prima, il suo contenitore non esiste.

@@ -1568,6 +1568,8 @@ _COMMAND_FAMILIES: dict[str, tuple[str, str]] = {
     "turn": ("jenny.webui.turn_commands", "TURN_COMMANDS"),
     # La «Rete di casa» dell'officina: gli indirizzi privati raggiungibili.
     "network": ("jenny.webui.network_commands", "NETWORK_COMMANDS"),
+    # I server MCP: aggiungi, togli, autorizza dalla schermata Impostazioni.
+    "mcp": ("jenny.webui.mcp_commands", "MCP_COMMANDS"),
 }
 
 

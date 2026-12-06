@@ -644,6 +644,24 @@ class ApiClient {
     return this._telegramGet(`/api/telegram/update?enabled=${enabled ? 'true' : 'false'}`);
   }
 
+  // ── MCP APIs ──
+  // Lo stato viene dall'ultimo giro di scoperta vero: un server mai provato
+  // arriva come `unknown`, e la schermata lo dice invece di mostrare un verde.
+
+  async _mcpGet(url) {
+    const res = await this._fetch(url);
+    if (!res.ok) {
+      const text = await res.text().catch(() => '');
+      throw new Error(text || `MCP request failed: ${res.status}`);
+    }
+    return res.json();
+  }
+
+  async getMcp() {
+    return this._mcpGet('/api/settings/mcp');
+  }
+
+
   // ── Backup APIs ──
   // Il payload viaggia in un header custom come JSON base64 (il gateway non
   // legge i body HTTP; il base64 evita i limiti latin-1 degli header con
