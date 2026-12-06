@@ -19,6 +19,7 @@ from __future__ import annotations
 import asyncio
 import time
 from collections.abc import Awaitable, Callable
+from contextlib import suppress
 from typing import Any
 
 from loguru import logger
@@ -29,6 +30,11 @@ from jenny.config.schema import Config
 
 # Ogni quanto il ciclo di vita rimisura lo stato del gateway.
 LIFECYCLE_TICK_S = 60.0
+
+# Quanto si aspetta che i worker escano per le buone dopo uno spegnimento
+# richiesto, prima di cancellarli. Il drain vero (flush, snapshot) viene dopo e
+# ha il suo tempo: qui si misura solo l'uscita di canali e loop.
+STOP_WAIT_S = 15.0
 
 
 class GatewayContainer:
@@ -71,6 +77,11 @@ class GatewayContainer:
         self._deliverer: Any = None
         self._deliver_to_channel: Any = None
         self._lifecycle_task: asyncio.Task | None = None
+        # Lo spegnimento voluto: Kotlin dice che si puo' dormire, Python si
+        # spegne per bene, e solo dopo il service scende (v. `request_stop`).
+        self._stop_event = asyncio.Event()
+        self._stop_reason: str | None = None
+        self._channels_stopped = False
 
     # -- accessor late-binding (usati dai getter di CronDispatcher) ----------
 
@@ -1246,7 +1257,7 @@ class GatewayContainer:
         periodica non puo' restare "accesa" per un confine perso.
         """
         from jenny.runtime import kira_lifecycle
-        from jenny.runtime.lifecycle import idle_report
+        from jenny.runtime.lifecycle import idle_report, parse_sleep_answer
 
         while True:
             try:
@@ -1256,12 +1267,89 @@ class GatewayContainer:
                     cron=self.cron,
                     now_ms=int(time.time() * 1000),
                 )
-                await kira_lifecycle.sync(report)
+                answer = parse_sleep_answer(await kira_lifecycle.sync(report))
+                if answer.shutdown:
+                    # Kotlin ha deciso il sonno e aspetta noi: si esce dal
+                    # ciclo e si spegne il runtime per bene. Il service scende
+                    # dopo, quando `run_gateway` e' tornato (v.
+                    # `GatewayService`): e' l'ordine che rende il sonno pulito.
+                    await self.request_stop(answer.reason or report.reason)
+                    return
             except asyncio.CancelledError:
                 raise
             except Exception:
                 logger.opt(exception=True).debug("Lifecycle tick failed")
             await asyncio.sleep(LIFECYCLE_TICK_S)
+
+    async def request_stop(self, reason: str) -> None:
+        """Chiedi lo spegnimento ordinato del gateway.
+
+        Non ferma niente a forza: segnala un evento, e `run()` esce dal suo
+        `await` percorrendo il drain che ha sempre percorso (canali, turni,
+        flush delle sessioni, snapshot, chiusura del db). Chiamarla due volte
+        non cambia niente: la prima ragione e' quella che resta nel log.
+        """
+        if self._stop_reason is not None:
+            return
+        self._stop_reason = reason
+        logger.info("Clean shutdown requested: {}", reason)
+        self._stop_event.set()
+
+    async def _await_workers(self, tasks: list[Awaitable[Any]]) -> None:
+        """Aspetta i worker del gateway, **o** lo spegnimento richiesto.
+
+        Era un `asyncio.gather` nudo, e con quello un sonno voluto poteva solo
+        fermare il SERVICE sotto un runtime ancora vivo: Python e la WebView
+        restavano nel processo e i canali aperti, cioe' il sonno non toglieva
+        la spesa che doveva togliere. Qui la richiesta arriva come evento, i
+        worker escono per le buone, e il drain sotto gira come sempre.
+
+        Un'uscita spontanea (o un crash) resta esattamente quel che era: il
+        risultato del gather, eccezioni comprese, cosi' i retry di
+        `run_gateway` continuano a vedere i crash e solo i crash.
+        """
+        workers = asyncio.gather(*tasks)
+        waiter = asyncio.create_task(self._stop_event.wait())
+        try:
+            done, _pending = await asyncio.wait(
+                {workers, waiter}, return_when=asyncio.FIRST_COMPLETED
+            )
+        finally:
+            waiter.cancel()
+            with suppress(asyncio.CancelledError):
+                await waiter
+        if workers in done:
+            workers.result()
+            return
+        await self._stop_workers(workers)
+
+    async def _stop_workers(self, workers: "asyncio.Future[Any]") -> None:
+        """Chiudi i canali e lascia uscire i worker; a forza solo alla fine.
+
+        L'ordine conta: prima il loop dell'agente (esce da solo, non ha turni in
+        volo), poi i canali (`stop()` fa ritornare i loro `start()`), e solo se
+        dopo `STOP_WAIT_S` qualcosa e' ancora appeso si cancella. Cancellare
+        subito lascerebbe il websocket chiuso a meta' e i suoi task orfani.
+        """
+        logger.info("Shutting down the runtime: {}", self._stop_reason or "requested")
+        request = getattr(self._agent, "request_stop", None)
+        if callable(request):
+            try:
+                request()
+            except Exception:
+                logger.opt(exception=True).debug("Agent stop request failed")
+        try:
+            await self.channels.stop()
+            self._channels_stopped = True
+        except Exception:
+            logger.opt(exception=True).warning("Channels did not stop cleanly")
+        try:
+            await asyncio.wait_for(workers, timeout=STOP_WAIT_S)
+        except asyncio.TimeoutError:
+            # `wait_for` ha gia' cancellato il gather, e con lui i worker.
+            logger.warning("Workers still running after {}s: cancelling them", STOP_WAIT_S)
+        except Exception:
+            logger.opt(exception=True).debug("A worker raised during the clean shutdown")
 
     async def run(self) -> None:
         try:
@@ -1350,7 +1438,7 @@ class GatewayContainer:
                 tasks.append(self._agent.run())
             else:
                 tasks.append(self._wait_and_create_agent())
-            await asyncio.gather(*tasks)
+            await self._await_workers(tasks)
         except KeyboardInterrupt:
             logger.info("Shutting down...")
         except Exception:
@@ -1377,7 +1465,8 @@ class GatewayContainer:
                 await self._agent.shutdown()
             if (questions := getattr(self, "_peer_questions", None)) is not None:
                 await questions.stop()
-            await self.channels.stop()
+            if not self._channels_stopped:
+                await self.channels.stop()
             from jenny.agent.tools.exec_session import DEFAULT_EXEC_SESSION_MANAGER
 
             DEFAULT_EXEC_SESSION_MANAGER.shutdown()

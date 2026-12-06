@@ -80,6 +80,22 @@ class GatewayService : Service() {
         @Volatile
         var sleepingOnPurpose: Boolean = false
 
+        /** Vero quando Kotlin ha chiesto a Python lo spegnimento ordinato.
+         *
+         *  Il sonno ha due tempi, e questo flag e' la cerniera: Kotlin decide
+         *  (v. [KiraLifecycleBridge]) e chiede, Python esegue il drain e
+         *  ritorna, e solo allora il service scende ([sleepIfIdle]). Senza,
+         *  `shouldSelfRestart` rimetterebbe su Python cinque secondi dopo aver
+         *  ricevuto esattamente la risposta che diceva di spegnerlo. */
+        @Volatile
+        var sleepRequested: Boolean = false
+
+        /** Quanto si aspetta lo spegnimento di Python prima di scendere lo
+         *  stesso. Il drain vero (flush, snapshot) su un telefono lento puo'
+         *  durare qualche secondo; oltre, meglio un sonno imperfetto che una
+         *  notifica in foreground tutta la notte. */
+        private const val SLEEP_FALLBACK_MS = 25_000L
+
         /** Testo scritto dall'utente nella tendina, da consegnare al gateway.
          *  Lo mette `ReplyReceiver`. */
         const val EXTRA_REPLY_TEXT = "com.flagdizero.jenny.extra.REPLY_TEXT"
@@ -546,6 +562,7 @@ class GatewayService : Service() {
         // Un avvio vero (boot, sveglia, tocco) annulla il sonno voluto: se
         // restasse acceso, il prossimo `onDestroy` non armerebbe il riavvio.
         sleepingOnPurpose = false
+        sleepRequested = false
         Watchdog.noteAlive(this)
         // In foreground, quindi «Jenny è ferma» non è più vero: da qualunque
         // strada si sia arrivati — il tocco sulla notifica, l'app aperta a
@@ -728,6 +745,7 @@ class GatewayService : Service() {
         isRunning = false
         instance = null
         locationTypeHeld = false
+        mainHandler.removeCallbacks(sleepFallback)
         // La mascotte flottante non sopravvive al gateway che le dà la voce: è
         // una finestra che accetta domande, e senza nessuno che risponda
         // resterebbe a schermo a raccogliere testo per un agente che non c'è.
@@ -883,7 +901,15 @@ class GatewayService : Service() {
             // agente: senza questo log l'unico sintomo sarebbe il silenzio. Il
             // thread morto è già di per sé il segnale — `startGateway` sa
             // rilanciarlo e `Watchdog` sa vederlo (`isGatewayThreadDead`).
-            Log.e(TAG, "Gateway thread exited: no agent behind the service until restarted")
+            if (sleepRequested) {
+                // Il sonno voluto arriva qui: Python e' uscito per le buone
+                // (canali chiusi, sessioni scritte, db chiuso), quindi il
+                // service puo' scendere senza lasciare niente dietro.
+                Log.i(TAG, "Gateway shut down cleanly: stopping the service for sleep")
+                sleepIfIdle("clean shutdown")
+            } else {
+                Log.e(TAG, "Gateway thread exited: no agent behind the service until restarted")
+            }
             // Contropartita esatta del rilascio saltato in `onDestroy`: da qui
             // in poi NESSUN gateway vuole più il wakelock di servizio, quindi a
             // mollarlo tocca a chi esce — e con lui alla rotazione, che
@@ -943,7 +969,11 @@ class GatewayService : Service() {
                 // esauriti fanno `raise` (riga 211) e finiscono nel `catch`.
                 // Alle 3 di notte la riga sbagliata manda a cercare un crash
                 // che non c'è stato, o viceversa.
-                Log.e(TAG, "run_gateway returned: the python side shut down cleanly, no agent left")
+                if (sleepRequested) {
+                    Log.i(TAG, "run_gateway returned: the python side shut down for sleep")
+                } else {
+                    Log.e(TAG, "run_gateway returned: the python side shut down cleanly, no agent left")
+                }
             } catch (e: Exception) {
                 // `PyException` compresa: un'eccezione che sfugge al lato Python
                 // arriva fin qui e vale esattamente quanto un ritorno — in
@@ -972,6 +1002,13 @@ class GatewayService : Service() {
      * notte senza rimettere su niente.
      */
     private fun shouldSelfRestart(): Boolean {
+        if (sleepRequested) {
+            // Uno spegnimento voluto non e' un guasto: rilanciare Python qui
+            // annullerebbe il sonno appena chiesto, un istante prima che il
+            // service scenda.
+            Log.i(TAG, "Not self-restarting: a clean sleep was requested")
+            return false
+        }
         if (!isRunning) {
             // Il service sta scendendo (o è già sceso). Rilanciare Python qui
             // significherebbe lasciarne uno orfano in un processo senza
@@ -1026,8 +1063,35 @@ class GatewayService : Service() {
         if (!isRunning) return
         Log.i(TAG, "Sleeping: $reason")
         sleepingOnPurpose = true
+        sleepRequested = false
+        mainHandler.removeCallbacks(sleepFallback)
         stopForeground(Service.STOP_FOREGROUND_REMOVE)
         stopSelf()
+    }
+
+    /** Chiedi a Python di spegnersi per bene; il service scendera' dopo.
+     *
+     *  Non ferma niente: la richiesta viaggia nella risposta al tick del ciclo
+     *  di vita, Python esce dal suo `run()`, e la coda del
+     *  thread chiama [sleepIfIdle]. La sveglia qui sotto e' la rete: se Python
+     *  non esce (un drain appeso, un canale che non risponde), dopo
+     *  [SLEEP_FALLBACK_MS] si scende lo stesso — un sonno imperfetto costa meno
+     *  di una notifica in foreground tutta la notte.
+     */
+    fun requestSleep(reason: String) {
+        if (!isRunning) return
+        sleepRequested = true
+        Log.i(TAG, "Clean shutdown requested: $reason")
+        mainHandler.removeCallbacks(sleepFallback)
+        mainHandler.postDelayed(sleepFallback, SLEEP_FALLBACK_MS)
+    }
+
+    private val mainHandler by lazy { android.os.Handler(android.os.Looper.getMainLooper()) }
+
+    private val sleepFallback = Runnable {
+        if (!isRunning || !sleepRequested) return@Runnable
+        Log.w(TAG, "Python did not shut down in time: stopping the service anyway")
+        sleepIfIdle("clean shutdown timed out")
     }
 
     private fun buildNotification(): Notification {

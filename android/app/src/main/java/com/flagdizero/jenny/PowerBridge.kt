@@ -5,6 +5,7 @@ import android.app.AlarmManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -395,6 +396,35 @@ class PowerBridge(context: Context) {
                 Log.w(TAG, "canScheduleExactAlarms failed", e)
                 false
             }
+        }
+
+        /** L'Intent che chiede l'esenzione batteria per questa app.
+         *
+         *  Il package nell'URI non e' un dettaglio: senza, la schermata di
+         *  sistema mostra l'elenco di tutte le app e chi l'ha aperta deve
+         *  cercarcisi dentro. Con, si apre gia' sulla nostra riga.
+         *
+         *  Qui e non nel bridge JS perche' ora la richiesta parte anche da
+         *  sola, una volta ([KiraPowerAsk]): due costruzioni dello stesso
+         *  Intent erano due posti da tenere allineati. */
+        fun batteryExemptionIntent(context: Context): Intent =
+            Intent(
+                android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                Uri.parse("package:" + context.packageName),
+            )
+
+        /** L'Intent del permesso "sveglie precise", o `null` dove non esiste.
+         *
+         *  Sotto Android 12 il permesso non c'e' e le sveglie sono gia' esatte
+         *  per tutti: li' l'azione nemmeno esiste, e lanciarla farebbe cadere
+         *  l'app con un'ActivityNotFoundException. `null` e' la risposta
+         *  "non c'e' niente da chiedere", non un errore. */
+        fun exactAlarmIntent(context: Context): Intent? {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return null
+            return Intent(
+                android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                Uri.parse("package:" + context.packageName),
+            )
         }
 
         /** PendingIntent verso `WakeReceiver`, identificato dal solo request

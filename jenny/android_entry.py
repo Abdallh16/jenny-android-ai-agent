@@ -92,6 +92,7 @@ def _reset_loop_bound_state() -> None:
         from jenny.agent.tools.ssh_transport import reset_ssh_backend
         from jenny.apps.storage import reset_storage_locks
         from jenny.config.store import reset_config_store_state
+        from jenny.runtime.chrome import reset_chrome_state
         from jenny.runtime.floating import reset_floating_state
         from jenny.runtime.location import reset_location_state
         from jenny.runtime.native_input import reset_native_input
@@ -101,6 +102,7 @@ def _reset_loop_bound_state() -> None:
         from jenny.runtime.screen import reset_screen_state
         from jenny.runtime.timezone_follow import reset_timezone_follow
         from jenny.runtime.update_install import reset_install_state
+        from jenny.runtime.visible_files import reset_visible_files_state
         from jenny.runtime.wear import reset_wear_state
         from jenny.webui.android_apps_api import reset_installed_apps_state
         from jenny.webui.settings_api import reset_update_check_state
@@ -115,6 +117,11 @@ def _reset_loop_bound_state() -> None:
         # contesto del giro precedente, e il lock dentro BridgeCache è legato a
         # un loop morto.
         reset_floating_state()
+        # I due bridge Kira (Chrome e cartella visibile) hanno lo stesso
+        # BridgeCache degli altri: senza reset si eredita un lock legato al loop
+        # morto del giro precedente.
+        reset_chrome_state()
+        reset_visible_files_state()
         # Stesso motivo, per il WearBridge dell'orologio.
         reset_wear_state()
         reset_screen_state()
