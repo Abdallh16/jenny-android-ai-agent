@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">Pocket Agent</string>
+    <string name="app_name">Kira</string>
 
     <!-- Foreground service: the ongoing notification Android requires while the
          gateway runs. Wording has to answer "what is this and why can't I
@@ -79,4 +79,8 @@
     <string name="qr_scan_no_camera">Jenny needs the camera to read the QR. You can type the code by hand instead.</string>
     <string name="qr_scan_failed">The camera did not start. You can type the code by hand instead.</string>
     <string name="qr_scan_close">Close</string>
+
+    <!-- Il ripiego Chrome: nome ed etichetta che l'utente vede in Accessibilità. -->
+    <string name="kira_chrome_service_label">Kira — Chrome</string>
+    <string name="kira_chrome_service_description">Lets Kira drive your own Chrome, in a new tab it opens itself, for pages that only work there (Google, a site that asks you to sign in). It never touches your other tabs, never types passwords or codes, and only works while you have it on.</string>
 </resources>

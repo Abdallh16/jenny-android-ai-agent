@@ -34,6 +34,7 @@ from loguru import logger
 
 from jenny.agent.tools.base import Tool, tool_parameters
 from jenny.agent.tools.schema import StringSchema, tool_parameters_schema
+from jenny.runtime import visible_files
 from jenny.security.fetch import BROWSER_USER_AGENT, open_validated_stream, read_capped
 from jenny.security.network import validate_url_target
 from jenny.security.subagent_policy import journal_touch
@@ -235,9 +236,13 @@ class DownloadFileTool(Tool):
         )
         rel = f"{DOWNLOADS_SUBDIR}/{target.name}"
         logger.info("download_file: saved {} ({} bytes, {}) from {}", rel, len(data), mime, url)
+        # Un file che finisce solo nel workspace è il file che l'utente non trova:
+        # la copia nella cartella visibile è best-effort e non cambia l'esito.
+        visible = await visible_files.export_quietly(target)
         return (
             f"Saved {rel} ({len(data)} bytes, {mime}). "
-            "Attach it with the `message` tool `media` parameter to send it in chat"
+            + (f"{visible} " if visible else "")
+            + "Attach it with the `message` tool `media` parameter to send it in chat"
             + (", or embed it inline as `![description](" + rel + ")`."
                if mime.startswith("image/") else ".")
         )

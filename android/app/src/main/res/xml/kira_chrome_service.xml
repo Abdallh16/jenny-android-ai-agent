@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Il ripiego Chrome: solo i pacchetti di Chrome, così il servizio non vede e non
+  tocca nessun'altra app. `canPerformGestures` serve al tocco su un elemento che
+  non risponde ad ACTION_CLICK; `flagRetrieveInteractiveWindows` alle finestre
+  della pagina. Nessun evento: le letture sono a richiesta, non in streaming.
+-->
+<accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:accessibilityEventTypes="typeWindowStateChanged|typeWindowContentChanged"
+    android:accessibilityFeedbackType="feedbackGeneric"
+    android:accessibilityFlags="flagReportViewIds|flagIncludeNotImportantViews|flagRetrieveInteractiveWindows"
+    android:canPerformGestures="true"
+    android:canRetrieveWindowContent="true"
+    android:description="@string/kira_chrome_service_description"
+    android:notificationTimeout="200"
+    android:packageNames="com.android.chrome,com.chrome.beta,com.chrome.dev,com.chrome.canary" />

@@ -90,6 +90,8 @@ _HARDCODED_TOOL_MODULES = [
     "notebook",
     "peer",
     "phone",
+    "chrome",
+    "visible_files",
 ]
 
 

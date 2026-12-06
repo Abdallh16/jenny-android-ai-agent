@@ -105,6 +105,11 @@
         <intent>
             <action android:name="android.media.action.IMAGE_CAPTURE" />
         </intent>
+        <!-- Chrome, per il ripiego `chrome_*` (KiraChromeService): senza questa
+             riga l'Intent esplicito verso com.android.chrome non si risolve su
+             Android 11+, che nasconde i pacchetti non dichiarati. -->
+        <package android:name="com.android.chrome" />
+        <package android:name="com.chrome.beta" />
     </queries>
 
     <!-- `android:name` NON è opzionale qui: senza questa riga il sistema
@@ -299,6 +304,24 @@
             <meta-data
                 android:name="android.accessibilityservice"
                 android:resource="@xml/screen_service" />
+        </service>
+
+        <!-- Il ripiego Chrome (KiraChromeService): guida il Chrome vero
+             dell'utente quando la WebView interna non basta. È un servizio a
+             parte, limitato ai pacchetti di Chrome (res/xml/kira_chrome_service.xml),
+             e agisce solo nella scheda che ha aperto lui. Funziona da Android 8,
+             a differenza di HandsService che vuole Android 14. -->
+        <service
+            android:name=".KiraChromeService"
+            android:exported="false"
+            android:label="@string/kira_chrome_service_label"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/kira_chrome_service" />
         </service>
 
         <!-- Risposta rapida dalla tendina. Nessun intent-filter, e non è una
