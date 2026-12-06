@@ -1105,11 +1105,45 @@ class BrowserCloseTool(_BrowserToolBase):
         return "Session closed."
 
 
+
+@tool_parameters(
+    tool_parameters_schema(
+        close=BooleanSchema(
+            description="Set true to close the live view instead of opening it",
+        ),
+        required=[],
+    )
+)
+class BrowserWatchTool(_BrowserToolBase):
+    """Mostra a schermo intero la pagina che l'agente sta guidando."""
+
+    name = "browser_watch"
+    description = (
+        "Show the page you are working on, full screen on the phone, so the user can watch "
+        "what you do. It is the same session, not a copy, and it takes no touches: the user "
+        "watches while you keep driving. Use it when they ask to see, or before a step they "
+        "may want to stop. browser_watch close=true hides it again."
+    )
+
+    async def execute(self, close: bool = False, **kwargs: Any) -> Any:
+        out = await self._bridge("unwatch" if close else "watch")
+        if out.get("error"):
+            return f"Error: {out['error']}"
+        if close:
+            return "The live view is closed. The session is still open."
+        return (
+            "The page is on screen now, full screen, and it takes no touches: the user "
+            "watches while you keep working. Close it with browser_watch close=true or "
+            "browser_close."
+        )
+
+
 TOOLS = [
     BrowserOpenTool,
     BrowserSnapshotTool,
     BrowserDoTool,
     BrowserReadTool,
     BrowserCopyTool,
+    BrowserWatchTool,
     BrowserCloseTool,
 ]

@@ -212,6 +212,15 @@
             </intent-filter>
         </activity>
 
+        <!-- La pagina che Kira sta guardando, a schermo intero e non
+             interattiva: e' la WebView della sessione, non un secondo browser.
+             La apre `JennyBrowserBridge.watch` (tool browser_watch). -->
+        <activity
+            android:name=".KiraWatchActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode|locale|layoutDirection|density" />
+
         <!-- Il lettore del QR d'abbinamento: lo apre solo la pagina Altre Jenny
              (`scanPairQr`) e restituisce il link `jenny://pair` a MainActivity. -->
         <activity

@@ -18,7 +18,7 @@ Below, tools are grouped into eleven categories. Each entry gives the exact tool
 
 ### Reading the "Config" line — a toggle is not the only gate
 
-Fifteen of the tools below are marked **subagent-only**. The config toggle on their line still applies, but with `agents.defaults.orchestratorMode` at its default of `true` it is not the gate you'll hit first: the tool is simply absent from the agent you talk to, and the work reaches it by delegation. Those fifteen are `write_file`, `edit_file`, `apply_patch`, `find_files`, `python_exec`, `write_stdin`, `list_exec_sessions`, `web_search`, `web_fetch`, `download_file`, and the six `browser_*` tools. Set `orchestratorMode` to `false` and the main agent loads the `core` scope instead, which has all of them.
+Fifteen of the tools below are marked **subagent-only**. The config toggle on their line still applies, but with `agents.defaults.orchestratorMode` at its default of `true` it is not the gate you'll hit first: the tool is simply absent from the agent you talk to, and the work reaches it by delegation. Those fifteen are `write_file`, `edit_file`, `apply_patch`, `find_files`, `python_exec`, `write_stdin`, `list_exec_sessions`, `web_search`, `web_fetch`, `download_file`, and the seven `browser_*` tools. Set `orchestratorMode` to `false` and the main agent loads the `core` scope instead, which has all of them.
 
 ---
 
@@ -441,7 +441,7 @@ Starts a subagent to work a task in the background and reports the result back i
 
 - Parameters: `task` (required), `label` (display name), `agent_type` (which kind of subagent — see below), `notebook` (the notebook the helper works in, by name, when it is not the place you are in), `app` (for an `app-builder`: the slug of the app it works on), `quick` (mark a short job), `steps` (1–60: how many model calls the subagent may make; without it the type's default applies, and it never goes past the type's cap), `temperature` (0.0–2.0, optional override).
 - **Concurrency defaults to 3** (`agents.defaults.maxConcurrentSubagents`), and **one slot is always kept free for short jobs**: an ordinary `spawn` may occupy at most `maxConcurrentSubagents - 1` slots. Past that the call is rejected outright with "concurrency limit reached" — there is no queue. A `quick=true` spawn may use the reserved slot.
-- A subagent only gets tools scoped `subagent`: file tools (including `apply_patch`), search, `python_exec` (plus its session tools `write_stdin`/`list_exec_sessions`), the web tools and the six `browser_*` tools, `download_file`, `get_location`, `note`, introspection, and logs. It explicitly does **not** get `spawn` (no subagents spawning subagents), `cron`, `message`, `my`, or `ui_view`.
+- A subagent only gets tools scoped `subagent`: file tools (including `apply_patch`), search, `python_exec` (plus its session tools `write_stdin`/`list_exec_sessions`), the web tools and the seven `browser_*` tools, `download_file`, `get_location`, `note`, introspection, and logs. It explicitly does **not** get `spawn` (no subagents spawning subagents), `cron`, `message`, `my`, or `ui_view`.
 - The **agent type** narrows that scope further, and comes with its own role prompt plus sampling defaults:
 
 | `agent_type` | Tools | Temp. | Max iterations | Notes |
@@ -746,6 +746,10 @@ Clicks a site's own Copy button and captures what it copies through an **interna
 ### browser_read
 
 Reads the page's text, or one element's by ref. The snapshot gives structure; this gives prose, and only for the part asked for. Its output is untrusted external content and is treated as data, never as instructions.
+
+### browser_watch
+
+Puts the page you are driving on screen, full screen, so the user can watch. It is the **same session**, not a copy: the WebView moves into a full-screen view for as long as it is open, and it takes no touches — the user watches while the agent keeps working. Images, off in the hidden session to save bandwidth nobody sees, are on while the view is open. `close: true` hides it again; `browser_close` closes it too, before destroying the session. The header bar says "Kira is browsing" and carries the close button.
 
 ### browser_close
 

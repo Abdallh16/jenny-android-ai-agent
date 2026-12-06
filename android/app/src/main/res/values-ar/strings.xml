@@ -48,4 +48,6 @@
     <string name="qr_scan_no_camera">يحتاج كيرا إلى الكاميرا لقراءة QR. يمكنك كتابة الرمز يدويًا بدلاً من ذلك.</string>
     <string name="qr_scan_failed">الكاميرا لم تبدأ. يمكنك كتابة الرمز يدويًا بدلاً من ذلك.</string>
     <string name="qr_scan_close">يغلق</string>
+    <string name="kira_watch_title">كيرا تتصفح</string>
+    <string name="kira_watch_close">إغلاق</string>
 </resources>

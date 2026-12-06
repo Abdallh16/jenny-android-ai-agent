@@ -83,4 +83,6 @@
     <!-- Il ripiego Chrome: nome ed etichetta che l'utente vede in Accessibilità. -->
     <string name="kira_chrome_service_label">Kira — Chrome</string>
     <string name="kira_chrome_service_description">Lets Kira drive your own Chrome, in a new tab it opens itself, for pages that only work there (Google, a site that asks you to sign in). It never touches your other tabs, never types passwords or codes, and only works while you have it on.</string>
+    <string name="kira_watch_title">Kira is browsing</string>
+    <string name="kira_watch_close">Close</string>
 </resources>

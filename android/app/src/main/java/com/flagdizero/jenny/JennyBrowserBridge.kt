@@ -1,6 +1,7 @@
 package com.flagdizero.jenny
 
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
@@ -621,6 +622,9 @@ class JennyBrowserBridge(context: Context, slot: Int) {
      */
     fun close(): String {
         MainHop.call(10_000L, Unit, TAG, runLate = true) {
+            // La vista a schermo intero tiene la WebView: prima si chiude lei,
+            // altrimenti `destroy` la lascerebbe appesa a una finestra morta.
+            KiraWatch.activity?.finish()
             val wv = webView
             webView = null
             val p = profile
@@ -859,6 +863,31 @@ class JennyBrowserBridge(context: Context, slot: Int) {
     fun read(ref: String, maxChars: Int, timeoutSeconds: Long = DEFAULT_TIMEOUT_SECONDS): String {
         val args = """{"op":"read","ref":${quote(ref)},"maxChars":$maxChars}"""
         return runAgent(args, timeoutSeconds)
+    }
+
+    /**
+     * Mostra la pagina a schermo intero: la stessa WebView, non interattiva.
+     * Torna una frase per il modello; il tocco resta all'agente.
+     */
+    fun watch(): String = MainHop.call(
+        5_000L, errorJson("the main thread did not answer"), TAG, runLate = true,
+    ) {
+        val wv = webView ?: return@call errorJson("no browser session is open")
+        KiraWatch.target = wv
+        val ctx = wv.context.applicationContext
+        ctx.startActivity(
+            Intent(ctx, KiraWatchActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        )
+        """{"ok":true}"""
+    }
+
+    /** Chiude la vista a schermo intero, se e' aperta. */
+    fun unwatch(): String = MainHop.call(
+        5_000L, errorJson("the main thread did not answer"), TAG, runLate = true,
+    ) {
+        KiraWatch.activity?.finish()
+        """{"ok":true}"""
     }
 
     fun copyStart(timeoutSeconds: Long = DEFAULT_TIMEOUT_SECONDS): String =
