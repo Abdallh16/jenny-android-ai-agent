@@ -58,4 +58,17 @@
     <string name="kira_power_body">أندرويد يوفّر البطارية بإدخال التطبيقات في النوم. عندما تنام كيرا تتأخر التذكيرات وتنتظر الرسائل حتى تفتح التطبيق. اسمح لكيرا بالبقاء مستيقظة في الخلفية ليصل كل شيء في وقته، ويمكنك تغيير ذلك لاحقًا من إعدادات الهاتف.</string>
     <string name="kira_power_allow">اسمح</string>
     <string name="kira_power_later">ليس الآن</string>
+    <string name="kira_br_url_hint">اكتب عنوانًا أو كلمات للبحث</string>
+    <string name="kira_br_you">أنت تتصفح</string>
+    <string name="kira_br_give">اترك كيرا تتصفح</string>
+    <string name="kira_br_take">أنا أتصفح</string>
+    <string name="kira_br_full">ملء الشاشة</string>
+    <string name="kira_br_exit_full">إظهار الشريط</string>
+    <string name="kira_br_signout">تسجيل الخروج</string>
+    <string name="kira_br_signout_title">تسجيل الخروج من كل المواقع؟</string>
+    <string name="kira_br_signout_body">سينسى متصفح كيرا كل المواقع التي سجّلت الدخول إليها، وستحتاج إلى تسجيل الدخول من جديد.</string>
+    <string name="kira_br_signout_yes">تسجيل الخروج</string>
+    <string name="kira_br_signout_no">إلغاء</string>
+    <string name="kira_br_signed_out">تم تسجيل الخروج من كل المواقع</string>
+    <string name="kira_br_signout_failed">تعذّر تسجيل الخروج على هذا الهاتف</string>
 </resources>

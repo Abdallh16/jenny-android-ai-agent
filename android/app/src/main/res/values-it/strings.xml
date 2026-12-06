@@ -56,4 +56,17 @@
     <string name="qr_scan_no_camera">Per leggere il QR serve la fotocamera. Puoi anche scrivere il codice a mano.</string>
     <string name="qr_scan_failed">La fotocamera non è partita. Puoi scrivere il codice a mano.</string>
     <string name="qr_scan_close">Chiudi</string>
+    <string name="kira_br_url_hint">Scrivi un indirizzo o delle parole da cercare</string>
+    <string name="kira_br_you">Stai guidando tu</string>
+    <string name="kira_br_give">Lascia guidare Kira</string>
+    <string name="kira_br_take">Guido io</string>
+    <string name="kira_br_full">Schermo intero</string>
+    <string name="kira_br_exit_full">Mostra la barra</string>
+    <string name="kira_br_signout">Esci</string>
+    <string name="kira_br_signout_title">Uscire da tutti i siti?</string>
+    <string name="kira_br_signout_body">Il browser di Kira dimentichera\' tutti i siti a cui hai fatto l\'accesso. Dovrai accedere di nuovo.</string>
+    <string name="kira_br_signout_yes">Esci</string>
+    <string name="kira_br_signout_no">Annulla</string>
+    <string name="kira_br_signed_out">Uscito da tutti i siti</string>
+    <string name="kira_br_signout_failed">Impossibile uscire su questo telefono</string>
 </resources>

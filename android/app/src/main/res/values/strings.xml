@@ -93,4 +93,17 @@
     <string name="kira_power_body">Android saves battery by putting apps to sleep. When Kira is asleep, reminders arrive late and messages wait until you open the app. Allow Kira to stay awake in the background so they arrive on time. You can change this later in the phone settings.</string>
     <string name="kira_power_allow">Allow</string>
     <string name="kira_power_later">Not now</string>
+    <string name="kira_br_url_hint">Type an address or words to search</string>
+    <string name="kira_br_you">You are driving</string>
+    <string name="kira_br_give">Let Kira drive</string>
+    <string name="kira_br_take">I\'ll drive</string>
+    <string name="kira_br_full">Full screen</string>
+    <string name="kira_br_exit_full">Show the bar</string>
+    <string name="kira_br_signout">Sign out</string>
+    <string name="kira_br_signout_title">Sign out of every site?</string>
+    <string name="kira_br_signout_body">Kira\'s browser will forget all the sites you signed in to. You will have to sign in again.</string>
+    <string name="kira_br_signout_yes">Sign out</string>
+    <string name="kira_br_signout_no">Cancel</string>
+    <string name="kira_br_signed_out">Signed out of every site</string>
+    <string name="kira_br_signout_failed">Could not sign out on this phone</string>
 </resources>

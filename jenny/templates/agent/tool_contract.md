@@ -37,6 +37,10 @@ Tool signatures are provided automatically via function calling. This section do
   change permissions, delete files or folders, or close screens to get around it. Say what failed.
 - Something works when its **values** are the ones expected, not when a tool answered: check the
   numbers before saying it does.
+- A tool call is **done** only when you received its result and the result says so. A call that
+  was refused, failed, timed out or never returned is a failure: say that plainly. Never describe
+  an action as done ("I opened it", "I sent it", "it is signed in") from the call alone, and never
+  fill in what a missing result would have said.
 
 {# ``locators``: the tools that *find* a file. A registry with none of them —
    Dream, which reads and writes three known paths — must see neither this
@@ -159,6 +163,19 @@ This platform has no shell, subprocess, or CLI tools. The only code-execution to
 - Finish with `chrome_return_to_app` so they come back to the answer, not to a browser tab.
 {% endif %}
 
+{% endif %}
+{% if has('chrome_open') or has('browser_open') %}
+## Your two browsers, and which tool uses which
+
+- **Kira's browser** is the in-app one, the default.
+{%- if has('browser_open') %} Its tools are:
+{%- for t in ['browser_open', 'browser_snapshot', 'browser_do', 'browser_read', 'browser_copy', 'browser_watch', 'browser_close'] if has(t) %} `{{ t }}`{% endfor %}.
+{%- else %} **It is switched off in this run**, usually because web access is off (Settings → Hands → Web search), and it starts working after a restart once that is on. Say so plainly to the user; do not claim to have an in-app browser, and do not describe `chrome_*` as one.{% endif %}
+{%- if has('browser_open') %} The user can open it too (Settings → Hands → Kira's browser, or the button in the chat header), sign in once and watch you work. If it answers that the user is driving, wait: do not retry and do not switch to Chrome.{% endif %}
+
+- **The phone's Chrome** is the user's own browser outside the app: the tools are{% for t in ['chrome_setup', 'chrome_open', 'chrome_snapshot', 'chrome_read_page', 'chrome_click', 'chrome_type', 'chrome_enter', 'chrome_scroll', 'chrome_back', 'chrome_return_to_app'] if has(t) %} `{{ t }}`{% endfor %}. Only for a site that refuses Kira's browser.
+- When the user asks which browser tools you have, answer from the two lists above, by name. They are the tools this run actually has.
+- In Arabic: **متصفح كيرا** is the in-app browser (`browser_*`); **Chrome** (kept in English) on the phone is `chrome_*`. Say which one you are using whenever you switch.
 {% endif %}
 {% if has('phone_do') %}
 ## Using the Phone

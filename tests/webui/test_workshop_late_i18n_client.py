@@ -37,7 +37,7 @@ const i18n = {
 def test_the_header_actions_are_translated_after_load() -> None:
     functions = "\n".join(
         function(HEADER, name)
-        for name in ("homePill", "drawer", "consoleConfig", "openFile", "settings")
+        for name in ("homePill", "browserButton", "drawer", "consoleConfig", "openFile", "settings")
     )
     out = run_js(
         _I18N

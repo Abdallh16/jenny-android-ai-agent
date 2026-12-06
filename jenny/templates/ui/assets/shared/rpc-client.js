@@ -113,6 +113,12 @@ export const rpc = {
     return send(`mcp.${method}`, params);
   },
 
+  /** Il browser di Kira (`browser.show`, `browser.signout`, `browser.status`):
+   *  `jenny/webui/browser_commands.py`. */
+  browser(method, params = {}) {
+    return send(`browser.${method}`, params);
+  },
+
   /** La «Rete di casa» dell'officina (`network.add`, `network.remove`):
    *  `jenny/webui/network_commands.py`. */
   network(method, params = {}) {

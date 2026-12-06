@@ -11,6 +11,7 @@ validato prima di scrivere, token solo nel Keystore — e vivono in
 
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping
 from typing import Any
 
@@ -51,7 +52,14 @@ async def mcp_authorize(ctx: CommandContext, params: Mapping[str, Any]) -> dict[
 
     server = str(params.get("server", ""))
     client_id = str(params.get("clientId", ""))
-    return await _run(lambda: authorize_mcp_server(server, client_id))
+    out = await _run(lambda: authorize_mcp_server(server, client_id))
+    # Mai «aperta»: se c'e' un link lo si da' all'utente da toccare; se non c'e',
+    # il testo e' la spiegazione del perche' non si puo' (server senza OAuth...).
+    text = str(out.get("result", ""))
+    match = re.search(r"https://\S+", text)
+    if match:
+        return {"ok": True, "link": match.group(0).rstrip(".,)")}
+    return {"ok": True, "link": "", "reason": text[:300]}
 
 
 MCP_COMMANDS = {

@@ -93,7 +93,7 @@ export const DRAWERS = {
     sections: ['whoThinks', 'parameters', 'battery', 'system'],
   },
   hands: {
-    sections: ['webSearch', 'position', 'ssh', 'telegram', 'remote', 'peers', 'homeNet', 'skill', 'scheduling', 'mcp'],
+    sections: ['webSearch', 'position', 'ssh', 'telegram', 'remote', 'peers', 'homeNet', 'skill', 'scheduling', 'browser', 'mcp'],
   },
   /* In Memoria «file» e' l'**ultima**, e non e' un dettaglio d'ordine: da
      quando quella scheda contiene l'esploratore vero la sua altezza dipende da
@@ -389,6 +389,7 @@ export class SettingsController {
       system: () => this._group('system', i18n.t('settings.system'), this._renderSystem(d)),
       // Mani
       webSearch: () => this._group('webSearch', i18n.t('settings.webSearch'), this._renderWebSearch(d)),
+      browser: () => this._group('browser', i18n.t('settings.browser.title'), this._renderBrowser()),
       mcp: () => this._group('mcp', i18n.t('settings.mcp.title'), this._renderMcp()),
       position: () => this._group('position', i18n.t('settings.location.section'), this._renderLocation(d)),
       ssh: () => this._group('ssh', i18n.t('settings.ssh.title'), this._renderSsh()),
@@ -1500,6 +1501,60 @@ export class SettingsController {
      quello dell'ultimo giro di scoperta — `unknown` quando non c'e' stato un
      giro, che e' diverso da "rotto" e va detto diversamente. */
 
+  /* Il browser di Kira: aprirlo, uscire dai siti, e dire com'e' messo. Lo stato
+     arriva da `browser.status` e non si inventa: se e' spento lo dice e dice
+     come si riaccende, perche' un «non ce l'ho» muto e' proprio il difetto che
+     ha fatto cercare questo pannello. */
+  _renderBrowser() {
+    return `<div id="browser-block">
+      <div class="settings-row"><div class="settings-row-main">
+        <span class="settings-row-hint">${i18n.t('settings.browser.hint')}</span>
+        <span class="settings-row-value" id="browser-status">${i18n.t('settings.loading')}</span>
+      </div></div>
+      <button class="settings-action" type="button" id="browser-open">${i18n.t('settings.browser.open')}</button>
+      <button class="settings-action" type="button" id="browser-signout">${i18n.t('settings.browser.signOut')}</button>
+    </div>`;
+  }
+
+  async _loadBrowser() {
+    const gen = this._gen;
+    const block = this.contentEl.querySelector('#browser-block');
+    if (!block) return;
+    let state = 'unknown';
+    try {
+      state = (await rpc.browser('status')).state;
+    } catch {
+      state = 'unknown';
+    }
+    if (this._stale(gen)) return;
+    const status = block.querySelector('#browser-status');
+    const known = ['ready', 'web_off', 'no_android', 'no_bridge'];
+    if (status) status.textContent = i18n.t(`settings.browser.status.${known.includes(state) ? state : 'unknown'}`);
+    const open = block.querySelector('#browser-open');
+    if (open) {
+      open.disabled = state !== 'ready';
+      open.addEventListener('click', async () => {
+        try {
+          await rpc.browser('show');
+        } catch {
+          showToast(i18n.t('settings.browser.openFailed'));
+        }
+      });
+    }
+    const out = block.querySelector('#browser-signout');
+    if (out) {
+      out.disabled = state !== 'ready';
+      out.addEventListener('click', async () => {
+        try {
+          await rpc.browser('signout');
+          showToast(i18n.t('settings.browser.signedOut'));
+        } catch {
+          showToast(i18n.t('settings.browser.signOutFailed'));
+        }
+      });
+    }
+  }
+
   _renderMcp() {
     return `<div id="mcp-block"><div class="settings-empty-state">${i18n.t('settings.loading')}</div></div>`;
   }
@@ -1588,8 +1643,24 @@ export class SettingsController {
         const name = button.getAttribute('data-mcp-auth');
         if (!name) return;
         try {
-          await rpc.mcp('authorize', { server: name });
-          showToast(i18n.t('settings.mcp.signInOpened'));
+          const res = await rpc.mcp('authorize', { server: name });
+          if (res && res.link) {
+            /* Non si dice «aperto»: nessuno lo sa. Il link lo tocca l'utente. */
+            const row = button.closest('[data-mcp-row]');
+            let slot = row && row.querySelector('[data-mcp-link]');
+            if (row && !slot) {
+              slot = document.createElement('div');
+              slot.setAttribute('data-mcp-link', '');
+              slot.className = 'settings-row-hint';
+              row.appendChild(slot);
+            }
+            if (slot) {
+              slot.innerHTML = `<a href="${escapeHtml(res.link)}" target="_blank" rel="noopener">${escapeHtml(i18n.t('settings.mcp.signInLink'))}</a>`;
+            }
+            showToast(i18n.t('settings.mcp.signInOpened'));
+          } else {
+            showToast(res && res.reason ? res.reason : i18n.t('settings.mcp.signInFailed'));
+          }
         } catch {
           showToast(i18n.t('settings.mcp.signInFailed'));
         }
@@ -2933,6 +3004,7 @@ export class SettingsController {
 
     // MCP: la card si disegna subito e si riempie quando lo stato arriva.
     this._loadMcp();
+    this._loadBrowser();
 
     // Telegram: in cassetto solo la riga. Il widget lo monta `_openTelegram`
     // quando il pannello si apre — prima, il suo contenitore non esiste.

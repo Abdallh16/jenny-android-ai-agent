@@ -168,7 +168,8 @@
       "addIncomplete": "Servono un nome e un indirizzo https.",
       "addFailed": "Quel server non ha accettato l'indirizzo.",
       "removeFailed": "Non sono riuscita a rimuovere il server.",
-      "signInOpened": "Accesso aperto nel browser.",
+      "signInOpened": "In attesa di te: tocca il link di accesso per continuare.",
+      "signInLink": "Tocca qui per accedere",
       "signInFailed": "Non sono riuscita ad aprire l'accesso.",
       "status": {
         "ready": "Collegato",
@@ -682,6 +683,22 @@
       "openService": "Apri Accessibilità",
       "trusted": "App che {name} usa senza chiedere",
       "forget": "Togli"
+    },
+    "browser": {
+      "title": "Il browser di Kira",
+      "hint": "Il suo browser dentro l'app. Aprilo per accedere a un sito una volta, poi guardala lavorare. Lo usa prima di Chrome.",
+      "open": "Apri il browser di Kira",
+      "signOut": "Esci da tutti i siti",
+      "openFailed": "Non sono riuscita ad aprire il browser di Kira.",
+      "signedOut": "Uscito da tutti i siti.",
+      "signOutFailed": "Non sono riuscita a uscire dai siti.",
+      "status": {
+        "ready": "Pronto",
+        "web_off": "Spento: l'accesso al web e' spento. Accendi la ricerca web qui sopra e riavvia l'app.",
+        "no_android": "Solo nell'app Android.",
+        "no_bridge": "Non disponibile: la WebView di questo telefono non si e' caricata.",
+        "unknown": "Non riesco a controllare."
+      }
     }
   },
   "common": {
@@ -833,7 +850,8 @@
   },
   "header": {
     "back": "Indietro",
-    "refresh": "Aggiorna"
+    "refresh": "Aggiorna",
+    "browser": "Il browser di Kira"
   },
   "jenny": {
     "replyWaiting": "risposta nuova"

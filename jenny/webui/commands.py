@@ -1570,6 +1570,8 @@ _COMMAND_FAMILIES: dict[str, tuple[str, str]] = {
     "network": ("jenny.webui.network_commands", "NETWORK_COMMANDS"),
     # I server MCP: aggiungi, togli, autorizza dalla schermata Impostazioni.
     "mcp": ("jenny.webui.mcp_commands", "MCP_COMMANDS"),
+    # Il browser di Kira aperto dall'utente: accesso, vista dal vivo, esci.
+    "browser": ("jenny.webui.browser_commands", "BROWSER_COMMANDS"),
 }
 
 

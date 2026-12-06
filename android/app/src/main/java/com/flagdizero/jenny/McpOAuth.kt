@@ -153,14 +153,25 @@ object McpOAuth {
             .put("server", server).put("url", url).put("verifier", verifier).put("client_id", clientId)
             .put("client_secret", secret).put("token_endpoint", s.token).put("resource", s.resource).put("state", state).put("created_at", System.currentTimeMillis())
             .toString())
-        return try {
-            android.os.Handler(android.os.Looper.getMainLooper()).post {
-                androidx.browser.customtabs.CustomTabsIntent.Builder().build().apply { intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }.launchUrl(ctx, authUrl)
+        // Il tentativo di aprire la pagina e' a perdere: da un servizio in
+        // background Android 10 blocca l'avvio di un'Activity senza dirlo, e
+        // `launchUrl` gira sul main dopo che questa funzione e' gia' tornata.
+        // Quindi non si dice mai «aperta»: si da' il link, e a toccarlo e'
+        // l'utente.
+        android.os.Handler(android.os.Looper.getMainLooper()).post {
+            try {
+                androidx.browser.customtabs.CustomTabsIntent.Builder().build()
+                    .apply { intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
+                    .launchUrl(ctx, authUrl)
+            } catch (e: Exception) {
+                android.util.Log.w("McpOAuth", "Could not open the sign-in page: ${e.message}")
             }
-            "Opened the sign-in page in the browser for $server. Tell the user to finish signing in and approve access; the app comes back on its own and then the tools appear."
-        } catch (e: Exception) {
-            "Could not open a browser. The sign-in link is:\n$authUrl"
         }
+        return "WAITING FOR THE USER: $server needs them to sign in. I tried to open the page but " +
+            "cannot confirm it appeared, so do NOT say it was opened. Give the user this sign-in " +
+            "link to tap, as a link, and tell them you are waiting on them:\n$authUrl\n" +
+            "Stop here. Continue only when the app reports that sign-in worked; the server's tools " +
+            "appear only then."
     }
 
     /** Called when the browser redirects back into the app. Returns a line for the chat. */

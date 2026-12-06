@@ -227,6 +227,18 @@ class ToolLoader:
                 "Tools disabled for this run after load failures: {}",
                 ", ".join(f"{f.tool} ({f.stage})" for f in self.failures),
             )
+        if scope == "core" and any(n.startswith("chrome_") for n in registered):
+            # Autocontrollo: Kira ha il Chrome del telefono ma non il suo browser?
+            # E' il caso che nessuno vede (nessun errore, solo un tool in meno), e
+            # l'unico modo di saperlo e' scriverlo.
+            browser_tools = [n for n in registered if n.startswith("browser_")]
+            if browser_tools:
+                logger.info("Browser tools registered: {}", ", ".join(sorted(browser_tools)))
+            else:
+                logger.warning(
+                    "Kira's in-app browser is NOT registered (chrome_* is): "
+                    "tools.androidWeb.enable is off, or the browser tools failed to load"
+                )
         return registered
 
     @staticmethod

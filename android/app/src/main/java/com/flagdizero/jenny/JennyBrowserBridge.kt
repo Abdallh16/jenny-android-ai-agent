@@ -60,14 +60,17 @@ import java.util.concurrent.atomic.AtomicReference
  * riassegnato a ogni chiamata come in `AgenticSearchBridge.evaluateOnPage`: qui
  * deve sopravvivere alle navigazioni, perché è lui che le vede.
  */
-class JennyBrowserBridge(context: Context, slot: Int) {
+class JennyBrowserBridge(context: Context, slot: Int, private val persistent: Boolean) {
 
-    constructor(context: Context) : this(context, 0)
+    constructor(context: Context, slot: Int) : this(context, slot, false)
+
+    constructor(context: Context) : this(context, 0, false)
 
     companion object {
         private const val TAG = "JennyBrowser"
         private const val DEFAULT_TIMEOUT_SECONDS = 30L
         private const val PROFILE_NAME = "jenny-browser-session"
+        private const val PERSISTENT_PROFILE_NAME = "kira-browser-main"
         private const val SETTLE_QUIET_MS = 400L
         private const val NOT_STARTED = "the browser did not open: the page never started loading"
 
@@ -375,7 +378,15 @@ class JennyBrowserBridge(context: Context, slot: Int) {
     }
 
     private val handler = Handler(Looper.getMainLooper())
-    private val profileName = if (slot == 0) PROFILE_NAME else "$PROFILE_NAME-$slot"
+    // Il browser principale di Kira (quello dell'utente, non degli aiutanti) ha
+    // un profilo **che resta**: ci si accede una volta e i cookie sopravvivono
+    // alla chiusura della sessione e al riavvio. Gli aiutanti restano in
+    // incognito, svuotati alla chiusura.
+    private val profileName = when {
+        persistent -> PERSISTENT_PROFILE_NAME
+        slot == 0 -> PROFILE_NAME
+        else -> "$PROFILE_NAME-$slot"
+    }
     private val appContext = context.applicationContext
     private var webView: WebView? = null
 
@@ -447,7 +458,7 @@ class JennyBrowserBridge(context: Context, slot: Int) {
         if (WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {
             try {
                 val store = ProfileStore.getInstance()
-                discardLeftoverProfileOnMain(store)
+                if (!persistent) discardLeftoverProfileOnMain(store)
                 val p = store.getOrCreateProfile(profileName)
                 WebViewCompat.setProfile(wv, p.name)
                 profile = p
@@ -564,7 +575,7 @@ class JennyBrowserBridge(context: Context, slot: Int) {
                 if (request.isForMainFrame) lastBlocked.set(uri.toString())
                 return true
             }
-            if (request.isForMainFrame && !openInFlight.get()) {
+            if (request.isForMainFrame && !openInFlight.get() && !KiraWatch.userDriving) {
                 val scope = scopeDomain.get()
                 val host = uri.host
                 if (scope != null && host != null && registrable(host) != scope) {
@@ -640,7 +651,14 @@ class JennyBrowserBridge(context: Context, slot: Int) {
             } finally {
                 wv?.destroy()
             }
-            if (p != null) wipeProfileOnMain(p)
+            if (p != null) {
+                if (persistent) {
+                    // I cookie restano su disco: si scrivono, non si cancellano.
+                    try { p.cookieManager.flush() } catch (e: Exception) { Log.w(TAG, "cookie flush failed", e) }
+                } else {
+                    wipeProfileOnMain(p)
+                }
+            }
         }
         synchronized(hostVerdicts) { hostVerdicts.clear() }
         scopeDomain.set(null)
@@ -745,7 +763,23 @@ class JennyBrowserBridge(context: Context, slot: Int) {
     }
 
     private fun runAgent(argsJson: String, timeoutSeconds: Long): String =
-        evaluate(agentJs.replace("__ARGS__", argsJson), timeoutSeconds)
+        userDrivingBlock() ?: evaluate(agentJs.replace("__ARGS__", argsJson), timeoutSeconds)
+
+    /**
+     * Se l'utente sta guidando questa pagina, gli strumenti dell'agente non la
+     * toccano: la risposta dice cosa e' successo, cosi' Kira non riprova in
+     * loop e non passa a Chrome.
+     */
+    private fun userDrivingBlock(): String? =
+        if (KiraWatch.userDriving && KiraWatch.bridge === this) {
+            errorJson(
+                "the user is driving Kira's browser right now (they are signing in or " +
+                    "looking around). Do not retry and do not switch to Chrome: tell them " +
+                    "you are waiting, and carry on when they tap 'Let Kira drive'."
+            )
+        } else {
+            null
+        }
 
     private fun currentUrlAndTitle(): Pair<String, String> =
         MainHop.call(5_000L, Pair("", ""), TAG) {
@@ -756,6 +790,7 @@ class JennyBrowserBridge(context: Context, slot: Int) {
 
     /** Apre [url] e aspetta che la pagina si sia posata. */
     fun open(url: String, timeoutSeconds: Long = DEFAULT_TIMEOUT_SECONDS): String {
+        userDrivingBlock()?.let { return it }
         val uri = Uri.parse(url)
         if (isBlockedLiteral(uri)) return errorJson("address not allowed")
         lastBlocked.set(null)
@@ -873,7 +908,10 @@ class JennyBrowserBridge(context: Context, slot: Int) {
         5_000L, errorJson("the main thread did not answer"), TAG, runLate = true,
     ) {
         val wv = webView ?: return@call errorJson("no browser session is open")
+        userDrivingBlock()?.let { return@call it }
         KiraWatch.target = wv
+        KiraWatch.bridge = this
+        KiraWatch.userDriving = false
         val ctx = wv.context.applicationContext
         ctx.startActivity(
             Intent(ctx, KiraWatchActivity::class.java)
@@ -888,6 +926,80 @@ class JennyBrowserBridge(context: Context, slot: Int) {
     ) {
         KiraWatch.activity?.finish()
         """{"ok":true}"""
+    }
+
+    /**
+     * Apre la schermata del browser **per l'utente**: tocchi accesi, barra
+     * dell'indirizzo, accesso una volta. Se non c'e' una sessione la crea (a
+     * pagina vuota, o su [url]).
+     */
+    fun showForUser(url: String): String = MainHop.call(
+        8_000L, errorJson("the main thread did not answer"), TAG, runLate = true,
+    ) {
+        ensureWebViewOnMain()
+        val wv = webView ?: return@call errorJson(
+            "the browser could not start: the phone's WebView is missing or updating"
+        )
+        if (url.isNotBlank()) {
+            val uri = Uri.parse(url)
+            if (isBlockedLiteral(uri)) return@call errorJson("address not allowed")
+            if (uri.scheme != "http" && uri.scheme != "https") {
+                return@call errorJson("only http and https addresses")
+            }
+        }
+        KiraWatch.target = wv
+        KiraWatch.bridge = this
+        KiraWatch.userDriving = true
+        if (url.isNotBlank()) wv.loadUrl(url)
+        if (KiraWatch.activity == null) {
+            val ctx = wv.context.applicationContext
+            ctx.startActivity(
+                Intent(ctx, KiraWatchActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        }
+        """{"ok":true}"""
+    }
+
+    /** Vero mentre la schermata del browser e' aperta su questa sessione. */
+    fun isScreenOpen(): Boolean =
+        KiraWatch.activity != null && KiraWatch.bridge === this
+
+    /** Vero mentre a guidare e' l'utente. */
+    fun isUserDriving(): Boolean = KiraWatch.userDriving && KiraWatch.bridge === this
+
+    /**
+     * L'utente ridà il controllo a Kira: il perimetro riparte dal dominio dove
+     * e' arrivato (la pagina dopo l'accesso), non da quello vecchio. Main thread.
+     */
+    fun userHandedBack() {
+        val host = webView?.url?.let { Uri.parse(it).host }
+        scopeDomain.set(host?.let { registrable(it) })
+        lastBlocked.set(null)
+    }
+
+    /** Dimentica gli accessi: cookie e storage del browser principale. */
+    fun clearSavedSignIns(): String = MainHop.call(
+        10_000L, errorJson("the main thread did not answer"), TAG, runLate = true,
+    ) {
+        val p = profile ?: if (persistent &&
+            WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)
+        ) {
+            ProfileStore.getInstance().getOrCreateProfile(profileName)
+        } else {
+            null
+        }
+        if (p == null) return@call errorJson("this phone's WebView cannot keep separate sign-ins")
+        try {
+            p.cookieManager.removeAllCookies(null)
+            p.cookieManager.flush()
+            p.webStorage.deleteAllData()
+            webView?.clearCache(true)
+            """{"ok":true}"""
+        } catch (e: Exception) {
+            Log.e(TAG, "Sign-in wipe failed", e)
+            errorJson("could not clear: ${e.message}")
+        }
     }
 
     fun copyStart(timeoutSeconds: Long = DEFAULT_TIMEOUT_SECONDS): String =

@@ -8,7 +8,8 @@
 
 import { i18n } from './shared/i18n.js';
 import { api } from './shared/api-client.js';
-import { escapeHtml } from './shared/utils.js';
+import { rpc } from './shared/rpc-client.js';
+import { escapeHtml, showToast } from './shared/utils.js';
 import { VIEW_OF, titleElement } from './mobile-settings.js';
 
 /** Il pill «Jenny»: l'unica porta dell'officina verso la casa.
@@ -27,6 +28,13 @@ function homePill() {
     action: 'go-home',
     pill: i18n.t('workshop.homePill'),
   };
+}
+
+/** Il browser di Kira, a un tocco dalla chat: lo apre l'utente per accedere a un
+ *  sito una volta e per guardarla lavorare. Funzione, come `homePill`: il titolo
+ *  si legge quando si disegna. */
+function browserButton() {
+  return { icon: 'ti-world', title: i18n.t('header.browser'), action: 'kira-browser' };
 }
 
 /** L'intestazione di un cassetto dell'officina.
@@ -64,7 +72,7 @@ function drawer(name) {
 function consoleConfig() {
   return {
     title: i18n.t('nav.console'),
-    actions: [homePill()],
+    actions: [browserButton(), homePill()],
   };
 }
 
@@ -267,6 +275,10 @@ export class ViewTitleController {
        un documento a parte, quindi si naviga, non si cambia vista. */
     if (action === 'go-home') {
       api.navigate('/html-mobile/index.html');
+      return;
+    }
+    if (action === 'kira-browser') {
+      rpc.browser('show').catch(() => showToast(i18n.t('settings.browser.openFailed')));
       return;
     }
     const controller = app.controllers[app.currentMode];

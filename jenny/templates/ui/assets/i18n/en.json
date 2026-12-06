@@ -168,7 +168,8 @@
       "addIncomplete": "A name and an https address, both.",
       "addFailed": "That server did not accept the address.",
       "removeFailed": "Could not remove the server.",
-      "signInOpened": "Sign-in opened in the browser.",
+      "signInOpened": "Waiting for you: tap the sign-in link to continue.",
+      "signInLink": "Tap here to sign in",
       "signInFailed": "Could not open the sign-in.",
       "status": {
         "ready": "Connected",
@@ -682,6 +683,22 @@
       "openService": "Open Accessibility",
       "trusted": "Apps {name} uses without asking",
       "forget": "Remove"
+    },
+    "browser": {
+      "title": "Kira's browser",
+      "hint": "Her own browser inside the app. Open it to sign in to a site once, then watch her work in it. She uses it before Chrome.",
+      "open": "Open Kira's browser",
+      "signOut": "Sign out of every site",
+      "openFailed": "Could not open Kira's browser.",
+      "signedOut": "Signed out of every site.",
+      "signOutFailed": "Could not sign out.",
+      "status": {
+        "ready": "Ready",
+        "web_off": "Off: web access is off. Turn on Web search above, then restart the app.",
+        "no_android": "Only on the Android app.",
+        "no_bridge": "Not available: this phone's WebView did not load.",
+        "unknown": "Could not check."
+      }
     }
   },
   "common": {
@@ -833,7 +850,8 @@
   },
   "header": {
     "back": "Back",
-    "refresh": "Refresh"
+    "refresh": "Refresh",
+    "browser": "Kira's browser"
   },
   "jenny": {
     "replyWaiting": "new reply"

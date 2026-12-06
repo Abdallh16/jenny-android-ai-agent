@@ -144,7 +144,7 @@ class McpManager(Tool):
 
 class McpAuthorize(Tool):
     name = "mcp_authorize"
-    description = "Open a remote MCP server's OAuth sign-in in a Chrome Custom Tab. The user signs in and approves access. Discovery, dynamic registration, PKCE and token refresh are supported. Optional client_id for servers without automatic registration. Never request a password or client secret in chat."
+    description = "Start a remote MCP server's OAuth sign-in. It returns a sign-in LINK that the user must tap; opening it is not guaranteed and never confirmed, so always give the user the link (as a tappable link), say you are waiting on them, and stop. Do not say you opened it, and do not use chrome_* for this. The server's tools appear only after the app reports that sign-in worked. Discovery, dynamic registration, PKCE and token refresh are supported. Optional client_id for servers without automatic registration. Never request a password or client secret in chat."
     parameters = {"type": "object", "properties": {"server": {"type": "string"}, "client_id": {"type": "string"}}, "required": ["server"]}
 
     async def execute(self, server: str, client_id: str = "", **kwargs: Any) -> Any:
