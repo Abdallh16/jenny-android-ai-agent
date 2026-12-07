@@ -757,6 +757,7 @@ class GatewayService : Service() {
         instance = null
         locationTypeHeld = false
         mainHandler.removeCallbacks(sleepFallback)
+        mainHandler.removeCallbacks(workingStaleCheck)
         // La mascotte flottante non sopravvive al gateway che le dà la voce: è
         // una finestra che accetta domande, e senza nessuno che risponda
         // resterebbe a schermo a raccogliere testo per un agente che non c'è.
@@ -1066,9 +1067,62 @@ class GatewayService : Service() {
      */
     private var workingCode = ""
 
+    /**
+     * Quanto silenzio basta perche' "sta lavorando" diventi una bugia.
+     *
+     * Il ponte parla a ogni giro del ciclo di vita: se non parla piu' per
+     * dodici minuti, Python non sta lavorando — e' fermo, o e' morto, o il
+     * ponte non c'e'. Dodici e non tre perche' un giro lento (un turno lungo,
+     * un telefono che dorme) non deve far lampeggiare la notifica.
+     */
+    private val STALE_WORKING_MS = 12 * 60_000L
+
+    /** Quando il ponte ha parlato l'ultima volta, in orologio monotono. */
+    private var lastHeardMs = 0L
+
+    /**
+     * Il silenzio che spegne il "sta lavorando" (08/12/2026).
+     *
+     * La segnalazione dell'utente era uno screenshot della tendina con
+     * «كيرا شغالة» mentre lei non faceva niente. Contare solo gli aiutanti
+     * davvero vivi ne ha tolto una causa; questa e' l'altra strada della stessa
+     * bugia: se il ponte non parla piu', la notifica non deve continuare a
+     * dire che c'e' un turno in corso. Scende a "in riposo" e ci resta finche'
+     * qualcuno non torna a parlare — non si spegne il service da qui: quello
+     * resta una decisione del ciclo di vita, che sa anche delle scadenze.
+     */
+    private val workingStaleCheck = object : Runnable {
+        override fun run() {
+            if (!isRunning || !workingNotification) return
+            val quiet = SystemClock.elapsedRealtime() - lastHeardMs
+            if (quiet < STALE_WORKING_MS) {
+                mainHandler.postDelayed(this, STALE_WORKING_MS - quiet)
+                return
+            }
+            Log.i(TAG, "Notification: nothing heard for ${quiet}ms, out of working")
+            workingNotification = false
+            workingCode = ""
+            getSystemService(NotificationManager::class.java)
+                ?.notify(NOTIFICATION_ID, buildNotification())
+        }
+    }
+
+    /**
+     * Il ponte ha parlato adesso: la notifica puo' continuare a dire "lavora",
+     * e il silenzio riparte da qui.
+     */
+    private fun noteHeard() {
+        lastHeardMs = SystemClock.elapsedRealtime()
+        mainHandler.removeCallbacks(workingStaleCheck)
+        mainHandler.postDelayed(workingStaleCheck, STALE_WORKING_MS)
+    }
+
     /** Cambia lo stato della notifica (lavoro in corso / in riposo). */
     fun setWorking(working: Boolean, code: String = "") {
         val nextCode = if (working) code else ""
+        // Prima del ritorno anticipato: un giro che ripete lo stesso stato e'
+        // comunque il ponte che parla, ed e' quello che tiene viva la notifica.
+        if (working) noteHeard() else mainHandler.removeCallbacks(workingStaleCheck)
         if (workingNotification == working && workingCode == nextCode) return
         workingNotification = working
         workingCode = nextCode
