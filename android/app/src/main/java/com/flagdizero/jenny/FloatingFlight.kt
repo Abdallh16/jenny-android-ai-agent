@@ -188,6 +188,14 @@ class FloatingFlight(
     }
 
     /** Il dito si alza: da qui comanda la gravità. */
+    fun release(vxRelease: Float, vyRelease: Float) {
+        if (phase != Phase.HELD) return
+        vx = vxRelease.coerceIn(-maxSpeed, maxSpeed)
+        vy = vyRelease.coerceIn(-maxSpeed, maxSpeed)
+        setPhase(Phase.FALL)
+        deadline = System.currentTimeMillis() + RETURN_TIMEOUT_MS
+    }
+
     /**
      * Cambia il bordo verso cui si torna a piedi.
      *
@@ -198,14 +206,6 @@ class FloatingFlight(
      */
     fun dock(pivotX: Float) {
         dockPivotX = pivotX
-    }
-
-    fun release(vxRelease: Float, vyRelease: Float) {
-        if (phase != Phase.HELD) return
-        vx = vxRelease.coerceIn(-maxSpeed, maxSpeed)
-        vy = vyRelease.coerceIn(-maxSpeed, maxSpeed)
-        setPhase(Phase.FALL)
-        deadline = System.currentTimeMillis() + RETURN_TIMEOUT_MS
     }
 
     /** Ferma tutto senza consegnare nessun atterraggio. */

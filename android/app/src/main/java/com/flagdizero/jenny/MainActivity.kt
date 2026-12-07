@@ -2144,16 +2144,6 @@ class MainActivity : AppCompatActivity() {
         }
 
         /**
-         * Il bordo della mascotte flottante, lo stesso che la casa scrive su
-         * `<html data-jenny-side>`.
-         *
-         * Mancava del tutto: la riga in Impostazioni muoveva solo la Jenny
-         * disegnata dalla SPA, e la flottante — quella che si vede sopra le
-         * altre app, e che è la più visibile delle due — restava al bordo
-         * destro qualunque cosa dicesse l'impostazione.
-         */
-
-        /**
          * I colori del tema attivo per la finestra flottante.
          *
          * Stessa idea della taglia: là dentro non c'è CSS, quindi la

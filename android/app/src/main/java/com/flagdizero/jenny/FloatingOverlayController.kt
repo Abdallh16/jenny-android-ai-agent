@@ -2831,9 +2831,6 @@ object FloatingOverlayController {
         art.setImageBitmap(sprite(name))
     }
 
-    /** Atterrata e riagganciata alla sua riga: torna docked, con l'arte del
-     *  bordo. La camminata finisce esattamente sull'ancoraggio docked, quindi
-     *  il passaggio alla finestra piccola non la sposta di un pixel. */
     /**
      * **Il lato lo decide il dito**, al rilascio.
      *
@@ -2860,6 +2857,9 @@ object FloatingOverlayController {
         flight?.dock(parkX(ctx) + size * FloatingFlight.PIVOT_X)
     }
 
+    /** Atterrata e riagganciata alla sua riga: torna docked, con l'arte del
+     *  bordo. La camminata finisce esattamente sull'ancoraggio docked, quindi
+     *  il passaggio alla finestra piccola non la sposta di un pixel. */
     private fun endFlight(ctx: Context) {
         flight = null
         // Il lato è già deciso ([landOnNearestEdge], al rilascio); qui si
