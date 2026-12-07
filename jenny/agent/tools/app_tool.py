@@ -60,6 +60,27 @@ _ABANDONED_DRAFT_S = 6 * 3600
 _BUILDERS: dict[tuple[str, str], str] = {}
 
 
+def _draft_is_only_copy(workspace: Path, slug: str) -> bool:
+    """Vero se la bozza e' **l'unica copia** dell'app.
+
+    L'app viva e' viva quando ha il suo ``app.json``: senza, la bozza *e'* la
+    app — una che il costruttore non ha mai pubblicato, o che ha pubblicato a
+    meta' — e buttarla non e' "ripartire pulito", e' perdere il lavoro. La
+    regola delle sei ore (``_ABANDONED_DRAFT_S``) e' nata per le bozze rimaste
+    dietro a un'app che esiste: li' rifare e' meglio che ereditare, qui no
+    (08/12/2026).
+
+    In dubbio — un errore di I/O — la risposta e' "si', e' l'unica copia": una
+    bozza di troppo costa una rilettura, una cancellata costa l'app.
+    """
+    from jenny.apps import drafts
+
+    try:
+        return not (drafts.app_dir(workspace, slug) / "app.json").is_file()
+    except OSError:
+        return True
+
+
 def builder_for(session_key: str, slug: str) -> str | None:
     """Il lineage dell'ultimo ``app-builder`` che ha lavorato a *slug* per *session_key*."""
     return _BUILDERS.get((session_key, slug))
@@ -268,7 +289,8 @@ class AppTool(Tool):
                 from jenny.apps import drafts
 
                 stale = drafts.draft_dir(workspace, slug)
-                if stale.exists() and self._abandoned(stale):
+                if (stale.exists() and self._abandoned(stale)
+                        and not _draft_is_only_copy(workspace, slug)):
                     shutil.rmtree(stale)
         if action == "set":
             return await self._set(workspace, slug, kw)

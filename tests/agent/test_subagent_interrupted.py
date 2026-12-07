@@ -194,7 +194,14 @@ async def test_the_checkpoint_never_leaves_a_tool_call_without_its_result(
     await sm.drain(timeout_s=0.01)
 
 
-async def test_an_app_builder_never_checkpoints(tmp_path: Path) -> None:
+async def test_an_app_builder_checkpoints_too(tmp_path: Path) -> None:
+    """Anche il costruttore di app lascia una fotografia.
+
+    Fino all'08/12/2026 ne era escluso, e un app-builder piantato a meta
+    perdeva il codice letto e i risultati di `app run`: ripartiva da capo
+    riscrivendo file interi. La ripresa *leggera* resta esclusa per lui
+    (`subagent_resume.light_ok`), ed e' quella che gli toglierebbe il codice.
+    """
     sm = _manager(tmp_path)
     sm._check_capabilities = lambda spec: None  # type: ignore[method-assign]
     clock = _Clock()
@@ -213,7 +220,7 @@ async def test_an_app_builder_never_checkpoints(tmp_path: Path) -> None:
     await sm.spawn(task="Build a watering timer app.", session_key=SESSION,
                    agent_type="app-builder")
     await _settle(sm)
-    assert entries == [None, None, None]
+    assert any(entry is not None for entry in entries), entries
 
 
 async def test_a_failing_checkpoint_does_not_break_the_helper(tmp_path: Path) -> None:

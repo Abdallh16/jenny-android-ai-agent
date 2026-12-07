@@ -410,8 +410,35 @@ async def test_set_changes_one_value_and_keeps_app_json_readable(ws: Path) -> No
     assert "net takes host names only" in out, out
 
 
-async def test_an_abandoned_draft_is_not_the_next_builders_start(ws: Path) -> None:
-    """Una bozza ferma da ore e' abbandonata: il costruttore dopo riparte pulito."""
+async def test_an_abandoned_draft_behind_a_live_app_is_not_the_next_start(ws: Path) -> None:
+    """Una bozza ferma da ore, **dietro un'app che esiste**, e' abbandonata: il
+    costruttore dopo riparte pulito."""
+    import os
+    import time as _time
+
+    live = ws / "apps" / "portafoglio"
+    live.mkdir(parents=True)
+    (live / "app.json").write_text(json.dumps(PORTAFOGLIO))
+    stale = ws / "apps" / ".drafts" / "portafoglio"
+    stale.mkdir(parents=True)
+    (stale / "AGENT.md").write_text("old notes")
+    old = _time.time() - 7 * 3600
+    for p in (stale / "AGENT.md", stale):
+        os.utime(p, (old, old))
+    out = await _builder().execute(action="draft", slug="portafoglio",
+                                   files={"app.json": json.dumps(PORTAFOGLIO), "run.py": SUM})
+    assert "passed its checks" in out, out
+    assert not (stale / "AGENT.md").exists()
+
+
+async def test_an_abandoned_draft_with_no_live_app_is_kept(ws: Path) -> None:
+    """Senza un'app viva la bozza **e'** l'app: non si cancella (08/12/2026).
+
+    La regola delle sei ore e' nata per le bozze rimaste dietro a un'app che
+    esiste. Qui l'app non e' mai stata pubblicata e la bozza e' l'unica copia:
+    buttarla non e' ripartire pulito, e' perdere il lavoro che l'utente ha
+    chiesto.
+    """
     import os
     import time as _time
 
@@ -424,7 +451,7 @@ async def test_an_abandoned_draft_is_not_the_next_builders_start(ws: Path) -> No
     out = await _builder().execute(action="draft", slug="portafoglio",
                                    files={"app.json": json.dumps(PORTAFOGLIO), "run.py": SUM})
     assert "passed its checks" in out, out
-    assert not (stale / "AGENT.md").exists()
+    assert (stale / "AGENT.md").exists()
 
 
 async def test_a_second_builder_continues_the_draft_in_progress(ws: Path) -> None:

@@ -22,6 +22,8 @@ from jenny.agent.subagent_common import (
 )
 from jenny.agent.subagent_history import history_chars, light_resume_messages
 from jenny.agent.subagent_records import CANCEL_REASON_SUPERSEDED, SubagentSpec
+from jenny.apps.drafts import DRAFTS_DIRNAME
+from jenny.config.paths import get_workspace_path
 from jenny.security.subagent_policy import current_turn_taint
 
 if TYPE_CHECKING:
@@ -335,6 +337,21 @@ class ResumeMixin:
             )
         else:
             messages = list(history) + [{"role": "user", "content": message}]
+        # **La bozza prima della memoria.** Un app-builder ripreso da una
+        # fotografia sa com'era il mondo quando l'ha scattata: se nel frattempo
+        # la bozza e' cambiata (un ``app edit`` dello stesso turno, una
+        # correzione del padre), continuare da quel che ricorda vuol dire
+        # riscrivere sopra il lavoro nuovo. Una riga, e legge prima di toccare.
+        if spec.agent_type == "app-builder" and self._draft_changed_since(lineage_id):
+            messages = messages + [{
+                "role": "user",
+                "content": (
+                    "Before you change anything: the draft on disk is newer than this "
+                    "conversation. Read it first (`app draft show`, and `app show` for the "
+                    "live version) and continue from what is there, not from what you "
+                    "remember writing."
+                ),
+            }]
         # ``attempt`` invariato: vedi il contratto in ``send``. Il record del run
         # ripreso resta sullo stesso attempt, cosi ``can_restart`` nello snapshot
         # continua a significare "quanti rilanci automatici sono stati spesi".
@@ -367,6 +384,29 @@ class ResumeMixin:
             "Its result will be announced to you as usual.",
             task_id=task_id,
         )
+
+    def _draft_changed_since(self, lineage_id: str) -> bool:
+        """Una bozza e' stata toccata dopo la fotografia di *lineage_id*?
+
+        Si guarda la cartella delle bozze, non lo slug: la spec non porta lo
+        slug, e un app-builder lavora a un'app per lineage — la bozza piu' nuova
+        della fotografia e' la sua. Se la fotografia non si sa datare, la
+        risposta e' "si'": meglio una riga di troppo che un file riscritto.
+        """
+        entry = self._history.entry_of(lineage_id)
+        if entry is None:
+            return True
+        _, saved_at = entry
+        root = get_workspace_path() / "apps" / DRAFTS_DIRNAME
+        if not root.is_dir():
+            return False
+        for path in root.rglob("*"):
+            try:
+                if path.is_file() and path.stat().st_mtime > saved_at:
+                    return True
+            except OSError:
+                continue
+        return False
 
     def continuable(self, target_id: str) -> bool:
         """Vero se ``send`` a *target_id* continuerebbe il suo lavoro.

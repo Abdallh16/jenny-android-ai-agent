@@ -1291,11 +1291,15 @@ class SubagentManager(
 
         # La fotografia della conversazione durante il run (``_checkpoint_history``):
         # la prima non prima di un intervallo dalla partenza, poi al piu una per
-        # intervallo. Non l'app-builder: lo si esclude gia dalla ripresa leggera,
-        # perche il suo seguito vive del codice letto e dei risultati di ``app
-        # run``; un costruttore ripreso a meta da una fotografia ripartirebbe da
-        # un ``draft`` che nel frattempo puo essere cambiato.
-        checkpoints = self._history.enabled and spec.agent_type != "app-builder"
+        # intervallo. **Anche l'app-builder**, dall'08/12/2026: prima ne era
+        # escluso, e un costruttore piantato a meta perdeva tutto — il codice
+        # letto, i risultati di ``app run``, il motivo dell'ultima modifica — e
+        # ripartiva da capo riscrivendo file interi. Il rischio opposto (una
+        # bozza cambiata dopo la fotografia) lo copre una riga sola: v.
+        # ``subagent_resume``, che la fa leggere prima di toccarla. La ripresa
+        # *leggera* resta esclusa per lui (``light_ok``), ed e' quella che gli
+        # toglierebbe il codice letto.
+        checkpoints = self._history.enabled
         next_checkpoint = [self._clock() + self.HISTORY_CHECKPOINT_INTERVAL_S]
         # I messaggi con cui il run parte, riempita sotto: il runner aggiunge in
         # coda a una sua copia, e il checkpoint ne porta solo la parte nuova.
