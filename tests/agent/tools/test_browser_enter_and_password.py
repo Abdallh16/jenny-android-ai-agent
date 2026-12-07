@@ -84,7 +84,7 @@ class TestEnterGoesThroughTheSameGate:
         # Primo giro: si scrive e basta.
         monkeypatch.setattr(
             "tests.agent.tools.test_browser.FakeBridge.act",
-            lambda self, steps_json, timeout: (
+            lambda self, steps_json, timeout, engine="v2": (
                 self.calls.append(("act", steps_json, timeout)),
                 self._js(holder_bridge_result),
             )[1],
@@ -173,11 +173,17 @@ def _fake_el(tag: str, attrs: dict[str, str], **extra) -> str:
 @requires_node
 class TestInThePage:
     def test_a_password_field_is_a_password_whatever_its_role(self):
-        script = _js_functions("isPassword", "role") + f"""
+        # `roleOf` e' la funzione di adesso: nome accessibile e ruolo dalla
+        # libreria quando c'e' (`LIB`), e la tabella di prima (`legacyRole`)
+        # quando non c'e'. Qui la libreria non c'e', quindi si prova il ripiego:
+        # un campo password resta `password` anche se la pagina dichiara
+        # `role=textbox`.
+        script = _js_functions("isPassword", "legacyRole", "roleOf") + f"""
         const ACTIONABLE = {{textbox: 1, password: 1}}, LANDMARK = {{}};
+        const LIB = null, V2 = false;
         const el = {_fake_el("input", {"type": "password", "role": "textbox"})};
         const plain = {_fake_el("input", {"type": "text", "role": "textbox"})};
-        console.log(JSON.stringify([role(el), role(plain)]));
+        console.log(JSON.stringify([roleOf(el), roleOf(plain)]));
         """
         assert json.loads(run_js(script)) == ["password", "textbox"]
 
