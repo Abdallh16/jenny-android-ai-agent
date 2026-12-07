@@ -20,7 +20,7 @@ import re
 
 import pytest
 from support.js_harness import ASSETS
-from support.kotlin_source import ANDROID_MAIN, read_source
+from support.kotlin_source import ANDROID_MAIN, read_code, read_source
 
 ANDROID = ANDROID_MAIN
 JAVA = ANDROID / "java" / "com" / "flagdizero" / "jenny"
@@ -180,9 +180,9 @@ def test_absorbing_locale_is_safe_because_the_shell_rereads_its_strings() -> Non
     """
     layout = LAYOUT.read_text(encoding="utf-8")
     assert "@string/" in layout
-    activity = (ANDROID / "java" / "com" / "flagdizero" / "jenny" / "MainActivity.kt").read_text(
-        encoding="utf-8"
-    )
+    # Il codice, non i commenti: una frase nel KDoc non e' un ramo che rilegge
+    # le stringhe (v. tests/test_kotlin_contracts_read_code_not_comments.py).
+    activity = read_code(ANDROID / "java" / "com" / "flagdizero" / "jenny" / "MainActivity.kt")
     assert "override fun onConfigurationChanged" in activity
     for view, text in (
         ("loading_text", "loading_text"),
