@@ -168,11 +168,11 @@ This platform has no shell, subprocess, or CLI tools. The only code-execution to
 - **Kira's browser** is the in-app default.
 {%- if has('browser_open') %} Its tools are:
 {%- for t in ['browser_open', 'browser_snapshot', 'browser_do', 'browser_read', 'browser_copy', 'browser_watch', 'browser_close'] if has(t) %} `{{ t }}`{% endfor %}.
-{%- else %} **It is switched off in this run**, usually because web access is off (Settings → Hands → Web search); it works after a restart once that is on. Say so plainly, and do not call `chrome_*` an in-app browser.{% endif %}
+{%- else %}{% set bs = browser_state if browser_state is defined else {'state': 'unknown', 'detail': ''} %} **It is not available in this run**: state `{{ bs.state }}`{% if bs.detail %} — {{ bs.detail }}{% endif %}. Say exactly that: your browser tools are not in this run. The states mean: `no_bridge` the phone's WebView failed to load, `module_missing` the browser code did not load, `web_off` the switch is off, `no_android` the app is running without Android, `not_in_scope` the tools exist but this run was started without them. Never name the settings switch unless the state says `web_off`, never say a setting is off when the state says otherwise, and never call `chrome_*` an in-app browser.{% endif %}
 {%- if has('browser_open') %} The user can open it too (Settings → Hands → Kira's browser) and watch; if it says the user is driving, wait, do not switch to Chrome.{% endif %}
 
-- **The phone's Chrome** is the user's own browser outside the app: `chrome_*` (open, snapshot, click, type, back, return to app). Only for a site that refuses it.
-- When asked which browser tools you have, answer from those lists, by name.
+- **The phone's Chrome** is the user's own browser outside the app: `chrome_*` (open, snapshot, click, type, back, return to app). It is a separate place, not a fallback: never hand a page from Kira's browser over to Chrome, and never answer "it opened Chrome" when the user asked for Kira's browser.
+- When asked which tools you have, call `my_tools` and answer from its list, by name. Never answer that question from memory or from a setting.
 - In Arabic: **متصفح كيرا** is `browser_*`; **Chrome** is `chrome_*`.
 {% endif %}
 {% if has('phone_do') %}

@@ -56,6 +56,13 @@ class GatewayWorker(
      * riprovare al prossimo periodo.
      */
     override fun doWork(): Result {
+        // Ogni 15 minuti, anche a gateway spento: senza questa riga era lei a
+        // riaccendere il service (e la notifica) poco dopo ogni sonno, per
+        // sempre. Un sonno che nessuno rispetta non e' un sonno.
+        if (GatewayQuiet.isAsleep(applicationContext)) {
+            Log.i(TAG, "Periodic check with the gateway asleep: nothing to do")
+            return Result.success()
+        }
         try {
             // `alarmFallback = true`: un worker NON gode dell'allowlist
             // temporanea che una sveglia concede, quindi su Android 12+ il suo

@@ -129,6 +129,12 @@ object AlarmClockFallback {
      */
     fun onAlarm(context: Context) {
         val appContext = context.applicationContext
+        // Come il watchdog: se dorme non c'e' niente da rialzare, e ri-armarsi
+        // sarebbe solo un altro risveglio a vuoto fra otto ore.
+        if (GatewayQuiet.isAsleep(appContext)) {
+            Log.i(TAG, "Alarm clock tick with the gateway asleep: standing down")
+            return
+        }
         try {
             // `alarmFallback = false`: siamo già dentro la callback di una
             // sveglia, quindi nell'allowlist temporanea. Se l'avvio del FGS

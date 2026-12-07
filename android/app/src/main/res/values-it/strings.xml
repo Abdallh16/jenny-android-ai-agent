@@ -56,17 +56,15 @@
     <string name="qr_scan_no_camera">Per leggere il QR serve la fotocamera. Puoi anche scrivere il codice a mano.</string>
     <string name="qr_scan_failed">La fotocamera non è partita. Puoi scrivere il codice a mano.</string>
     <string name="qr_scan_close">Chiudi</string>
-    <string name="kira_br_url_hint">Scrivi un indirizzo o delle parole da cercare</string>
-    <string name="kira_br_you">Stai guidando tu</string>
-    <string name="kira_br_give">Lascia guidare Kira</string>
-    <string name="kira_br_take">Guido io</string>
+    <string name="kira_watch_close">Chiudi</string>
+    <string name="kira_working_title">Kira sta lavorando</string>
+    <string name="kira_working_text">Sta rispondendo, o eseguendo un lavoro che le hai dato. Sparisce quando dorme.</string>
+    <string name="kira_keepawake_title">Kira e' sveglia per Telegram</string>
+    <string name="kira_keepawake_text">Hai chiesto che resti su per rispondere su Telegram ad app chiusa.</string>
+    <string name="kira_idle_title">Kira</string>
+    <string name="kira_idle_text">In riposo fino al prossimo lavoro in agenda.</string>
+    <string name="kira_br_on">Browser attivo</string>
+    <string name="kira_br_url_hint">Scrivi l\'indirizzo</string>
     <string name="kira_br_full">Schermo intero</string>
     <string name="kira_br_exit_full">Mostra la barra</string>
-    <string name="kira_br_signout">Esci</string>
-    <string name="kira_br_signout_title">Uscire da tutti i siti?</string>
-    <string name="kira_br_signout_body">Il browser di Kira dimentichera\' tutti i siti a cui hai fatto l\'accesso. Dovrai accedere di nuovo.</string>
-    <string name="kira_br_signout_yes">Esci</string>
-    <string name="kira_br_signout_no">Annulla</string>
-    <string name="kira_br_signed_out">Uscito da tutti i siti</string>
-    <string name="kira_br_signout_failed">Impossibile uscire su questo telefono</string>
 </resources>

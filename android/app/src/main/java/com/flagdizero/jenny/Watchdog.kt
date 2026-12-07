@@ -162,6 +162,13 @@ object Watchdog {
      */
     fun onAlarm(context: Context) {
         val appContext = context.applicationContext
+        // Il sonno e' una decisione, non un guasto: questa catena non ha
+        // niente da sorvegliare, e ri-armarsi la riporterebbe qui fra N
+        // minuti. A rimetterla su e' `GatewayService.onStartCommand`.
+        if (GatewayQuiet.isAsleep(appContext)) {
+            Log.i(TAG, "Watchdog tick with the gateway asleep: standing down")
+            return
+        }
         try {
             if (isGatewayAlive(appContext)) {
                 // Il controllo di adesso È il battito: finché la catena gira e

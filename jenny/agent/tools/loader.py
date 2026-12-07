@@ -95,6 +95,39 @@ _HARDCODED_TOOL_MODULES = [
 ]
 
 
+_LAST_CORE: frozenset[str] | None = None
+_LAST_LOAD: tuple[str, frozenset[str]] | None = None
+
+
+def _remember_core_load(names: list[str]) -> None:
+    """Ricorda i tool dell'ultimo giro ``core``, perche' il pannello possa dirlo.
+
+    Il 7/12/2026 l'utente vedeva l'interruttore acceso e lei senza ``browser_*``:
+    il gate era aperto e il turno no. Senza questo, ``browser.status`` poteva
+    solo dire «pronto», che e' vero del gate e falso di quel che serviva.
+    """
+    global _LAST_CORE
+    _LAST_CORE = frozenset(names)
+
+
+def last_core_tools() -> frozenset[str] | None:
+    """I nomi dell'ultimo caricamento ``core`` in questo processo, o ``None``."""
+    return _LAST_CORE
+
+
+def last_load() -> tuple[str, frozenset[str]] | None:
+    """Lo scope e i nomi dell'ultimo caricamento, **qualunque** scope sia.
+
+    E' la differenza che il 7/12/2026 ha tenuto nascosta la causa per due
+    giorni: ``last_core_tools`` risponde solo dei giri ``core``, e l'agente
+    principale gira in ``orchestrator`` (acceso di default) — quindi la sua
+    assenza di ``browser_*`` non era visibile da nessuna parte. Qui si
+    ricorda il giro vero, con il suo scope, e chi legge puo' dire "mancano,
+    e il motivo e' lo scope".
+    """
+    return _LAST_LOAD
+
+
 class ToolLoader:
     def __init__(self, package: Any = None, *, test_classes: list[type[Tool]] | None = None):
         if package is None:
@@ -227,6 +260,10 @@ class ToolLoader:
                 "Tools disabled for this run after load failures: {}",
                 ", ".join(f"{f.tool} ({f.stage})" for f in self.failures),
             )
+        global _LAST_LOAD
+        _LAST_LOAD = (scope, frozenset(registered))
+        if scope == "core":
+            _remember_core_load(registered)
         if scope == "core" and any(n.startswith("chrome_") for n in registered):
             # Autocontrollo: Kira ha il Chrome del telefono ma non il suo browser?
             # E' il caso che nessuno vede (nessun errore, solo un tool in meno), e

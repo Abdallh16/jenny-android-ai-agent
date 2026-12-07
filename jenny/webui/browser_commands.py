@@ -68,21 +68,27 @@ async def browser_status(ctx: CommandContext, params: Mapping[str, Any]) -> dict
 
     ``state``: ``ready`` · ``web_off`` (l'interruttore del web e' spento: i
     ``browser_*`` non si registrano finche' non lo si accende e si riavvia) ·
-    ``no_android`` · ``no_bridge`` (la classe nativa non si carica).
+    ``no_android`` · ``no_bridge`` (la classe nativa non si carica) ·
+    ``not_in_scope`` (modulo, bridge e interruttore a posto, ma il registro del
+    turno non li ha: l'agente gira con uno scope che non li carica).
     """
     try:
         from jenny.agent.tools import browser
     except Exception as exc:  # modulo che sul telefono non si carica
         return {"ok": True, "state": "module_missing", "detail": str(exc)[:200]}
     if not _android_context():
-        return {"ok": True, "state": "no_android"}
+        return {"ok": True, "state": "no_android", "detail": "no Android context in this process"}
     if not _web_enabled():
-        return {"ok": True, "state": "web_off"}
+        return {"ok": True, "state": "web_off", "detail": "tools.androidWeb.enable is false"}
     try:
         browser._resolve_bridge_class()
     except Exception as exc:  # la classe nativa non si trova
         return {"ok": True, "state": "no_bridge", "detail": str(exc)[:200]}
-    return {"ok": True, "state": "ready"}
+    # E la domanda che mancava: il registro del turno ce li ha? La risposta e'
+    # la stessa che il prompt riceve (`registry_state`), cosi' pannello e
+    # prompt non possono raccontare due cose diverse.
+    state = browser.registry_state()
+    return {"ok": True, "state": state["state"], "detail": state["detail"]}
 
 
 BROWSER_COMMANDS = {

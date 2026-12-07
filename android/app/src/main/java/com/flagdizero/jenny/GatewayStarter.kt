@@ -91,14 +91,36 @@ object GatewayStarter {
      * senza `alarmFallback` — posta [RestartNotice]: è l'unico modo rimasto di
      * far sapere all'utente che serve un suo tocco.
      */
+    /**
+     * Alza il gateway. [force] e' "qualcuno la vuole su adesso".
+     *
+     * Senza, una chiamata mentre dorme (`GatewayQuiet.isAsleep`) non fa
+     * niente: e' la regola che rende quieta l'inattivita', e vale per le reti
+     * di sicurezza (watchdog, WorkManager, rete che torna) perche' quelle non
+     * hanno nessun lavoro da fare — solo l'idea che "prima o poi potrebbe
+     * servire". Chi invece porta un lavoro vero o un gesto dell'utente
+     * (sveglia del cron, risposta dalla tendina, app aperta, boot con una
+     * scadenza passata) passa `force = true`, e il sonno cade.
+     */
     fun ensureUp(
         context: Context,
         reason: String,
         wakeTick: Boolean = false,
         alarmFallback: Boolean = false,
         wakeCode: Int = 0,
+        force: Boolean = false,
     ): Boolean {
         val appContext = context.applicationContext
+        if (force) {
+            // Prima del tentativo: se lo `startForegroundService` viene
+            // rifiutato, il gateway resta "voluto su" e le reti di sicurezza
+            // possono riprovare. Il contrario lascerebbe il flag a dormire su
+            // una richiesta esplicita, e nessuno la riprenderebbe.
+            GatewayQuiet.wake(appContext, "start requested ($reason)")
+        } else if (GatewayQuiet.isAsleep(appContext)) {
+            Log.i(TAG, "Not starting the gateway (reason=$reason): asleep until the next due job")
+            return false
+        }
         Log.i(TAG, "Ensuring gateway is up (reason=$reason, wakeTick=$wakeTick)")
         if (wakeTick) {
             PowerBridge.acquireHandoffLock(appContext)
@@ -167,14 +189,19 @@ object GatewayStarter {
         context: Context,
         reason: String,
         alarmFallback: Boolean = false,
+        force: Boolean = false,
     ): Boolean {
         val appContext = context.applicationContext
+        if (!force && GatewayQuiet.isAsleep(appContext)) {
+            Log.i(TAG, "Gateway is asleep (reason=$reason): not reviving it")
+            return false
+        }
         if (Watchdog.isGatewayAlive(appContext)) {
             Log.i(TAG, "Gateway looks alive (reason=$reason): nothing to do")
             return false
         }
         Log.w(TAG, "Gateway looks down (reason=$reason): restarting")
-        ensureUp(appContext, reason, wakeTick = false, alarmFallback = alarmFallback)
+        ensureUp(appContext, reason, wakeTick = false, alarmFallback = alarmFallback, force = force)
         return true
     }
 }

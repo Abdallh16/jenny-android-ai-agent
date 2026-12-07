@@ -77,6 +77,18 @@ class BootReceiver : BroadcastReceiver() {
         // KDoc della classe). Da qui in giù il senso è comunque uno solo:
         // ri-armare tutto e rimettere su il gateway.
         Log.i("Jenny", "Received $action: re-arming alarms and starting gateway service")
+        // Dorme? Allora il riavvio non e' un motivo per accenderla: nessun
+        // service, nessuna notifica. L'unica cosa da rimettere su e' la
+        // sveglia della prossima scadenza, che l'AlarmManager ha azzerato col
+        // reboot (v. `GatewayQuiet.rearmNextDue`). Prima del service, e fuori
+        // da ogni `try`, perche' e' l'unica strada che resta a un promemoria.
+        if (GatewayQuiet.isAsleep(context)) {
+            if (action == Intent.ACTION_MY_PACKAGE_REPLACED) {
+                NotifierBridge.refreshAlertTapIntents(context.applicationContext)
+            }
+            GatewayQuiet.rearmNextDue(context, "boot/$action")
+            return
+        }
         // Prima del service, e fuori dal try: sia un reboot sia l'uscita dallo
         // stato stopped azzerano le sveglie registrate nell'AlarmManager, quindi
         // la catena del watchdog è morta per definizione a questo punto e
@@ -100,6 +112,6 @@ class BootReceiver : BroadcastReceiver() {
         if (action == Intent.ACTION_MY_PACKAGE_REPLACED) {
             NotifierBridge.refreshAlertTapIntents(context.applicationContext)
         }
-        GatewayStarter.ensureUp(context, reason = "boot/$action")
+        GatewayStarter.ensureUp(context, reason = "boot/$action", force = true)
     }
 }

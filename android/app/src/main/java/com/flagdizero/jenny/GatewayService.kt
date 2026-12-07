@@ -563,6 +563,17 @@ class GatewayService : Service() {
         // restasse acceso, il prossimo `onDestroy` non armerebbe il riavvio.
         sleepingOnPurpose = false
         sleepRequested = false
+        // Il sonno e' anche su disco (`GatewayQuiet`), e le catene che aveva
+        // spento vanno riaccese: senza, il watchdog non tornerebbe mai piu' a
+        // controllare questa sessione. Incondizionato e non "solo sul
+        // passaggio": `GatewayStarter.ensureUp` puo' aver gia' tolto il flag
+        // un istante prima di chiedere l'avvio (e' lui a sapere che qualcuno la
+        // vuole su), quindi leggere qui il passaggio vorrebbe dire non
+        // ri-armare proprio nel caso che conta. Armare due volte lo stesso
+        // request code sostituisce la sveglia, non ne aggiunge una.
+        GatewayQuiet.wake(this, "service started")
+        Watchdog.arm(this)
+        AlarmClockFallback.arm(this)
         Watchdog.noteAlive(this)
         // In foreground, quindi «Jenny è ferma» non è più vero: da qualunque
         // strada si sia arrivati — il tocco sulla notifica, l'app aperta a
@@ -1061,12 +1072,31 @@ class GatewayService : Service() {
      */
     fun sleepIfIdle(reason: String) {
         if (!isRunning) return
+        // Cintura e bretelle: la decisione e' del ponte, ma uno spegnimento non
+        // deve poter scavalcare un interruttore acceso dall'utente.
+        if (GatewayQuiet.isKeepAwake(this)) {
+            Log.i(TAG, "Not sleeping ($reason): keep-awake for Telegram is on")
+            return
+        }
         Log.i(TAG, "Sleeping: $reason")
         sleepingOnPurpose = true
         sleepRequested = false
+        // La verita' che sopravvive al processo: da qui in poi nessuna rete di
+        // sicurezza la rialza (v. `GatewayQuiet`), e la prossima scadenza resta
+        // scritta perche' un riavvio del telefono possa ri-armarla.
+        GatewayQuiet.sleep(this, reason, GatewayQuiet.nextDueInMemoryMs)
+        Watchdog.cancel(this)
+        AlarmClockFallback.cancel(this)
         mainHandler.removeCallbacks(sleepFallback)
         stopForeground(Service.STOP_FOREGROUND_REMOVE)
         stopSelf()
+    }
+
+    /** Ripubblica la notifica adesso (cambio di stato deciso fuori dal ponte). */
+    fun refreshNotification() {
+        if (!isRunning) return
+        getSystemService(NotificationManager::class.java)
+            ?.notify(NOTIFICATION_ID, buildNotification())
     }
 
     /** Chiedi a Python di spegnersi per bene; il service scendera' dopo.
@@ -1105,8 +1135,20 @@ class GatewayService : Service() {
             R.string.gateway_channel_description, NotificationManager.IMPORTANCE_LOW, silent = true,
         )
 
-        val title = if (workingNotification) R.string.kira_working_title else R.string.kira_idle_title
-        val text = if (workingNotification) R.string.kira_working_text else R.string.kira_idle_text
+        // Tre stati, non due: con l'interruttore di Telegram acceso "in riposo
+        // fino al prossimo lavoro" sarebbe falso, ed e' proprio la riga che
+        // l'utente legge per capire perche' la notifica e' ancora li'.
+        val keepAwake = GatewayQuiet.isKeepAwake(this)
+        val title = when {
+            workingNotification -> R.string.kira_working_title
+            keepAwake -> R.string.kira_keepawake_title
+            else -> R.string.kira_idle_title
+        }
+        val text = when {
+            workingNotification -> R.string.kira_working_text
+            keepAwake -> R.string.kira_keepawake_text
+            else -> R.string.kira_idle_text
+        }
         return NotificationCompat.Builder(this, NOTIFICATION_CHANNEL_ID)
             .setContentTitle(getString(title))
             .setContentText(getString(text))

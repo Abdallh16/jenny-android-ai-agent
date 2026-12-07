@@ -575,7 +575,9 @@ class JennyBrowserBridge(context: Context, slot: Int, private val persistent: Bo
                 if (request.isForMainFrame) lastBlocked.set(uri.toString())
                 return true
             }
-            if (request.isForMainFrame && !openInFlight.get() && !KiraWatch.userDriving) {
+            // Con la schermata aperta l'utente naviga dove vuole: il recinto
+            // torna a valere quando la chiude, sulla pagina dove e' arrivato.
+            if (request.isForMainFrame && !openInFlight.get() && !KiraWatch.screenOpen()) {
                 val scope = scopeDomain.get()
                 val host = uri.host
                 if (scope != null && host != null && registrable(host) != scope) {
@@ -763,23 +765,7 @@ class JennyBrowserBridge(context: Context, slot: Int, private val persistent: Bo
     }
 
     private fun runAgent(argsJson: String, timeoutSeconds: Long): String =
-        userDrivingBlock() ?: evaluate(agentJs.replace("__ARGS__", argsJson), timeoutSeconds)
-
-    /**
-     * Se l'utente sta guidando questa pagina, gli strumenti dell'agente non la
-     * toccano: la risposta dice cosa e' successo, cosi' Kira non riprova in
-     * loop e non passa a Chrome.
-     */
-    private fun userDrivingBlock(): String? =
-        if (KiraWatch.userDriving && KiraWatch.bridge === this) {
-            errorJson(
-                "the user is driving Kira's browser right now (they are signing in or " +
-                    "looking around). Do not retry and do not switch to Chrome: tell them " +
-                    "you are waiting, and carry on when they tap 'Let Kira drive'."
-            )
-        } else {
-            null
-        }
+        evaluate(agentJs.replace("__ARGS__", argsJson), timeoutSeconds)
 
     private fun currentUrlAndTitle(): Pair<String, String> =
         MainHop.call(5_000L, Pair("", ""), TAG) {
@@ -790,7 +776,6 @@ class JennyBrowserBridge(context: Context, slot: Int, private val persistent: Bo
 
     /** Apre [url] e aspetta che la pagina si sia posata. */
     fun open(url: String, timeoutSeconds: Long = DEFAULT_TIMEOUT_SECONDS): String {
-        userDrivingBlock()?.let { return it }
         val uri = Uri.parse(url)
         if (isBlockedLiteral(uri)) return errorJson("address not allowed")
         lastBlocked.set(null)
@@ -908,10 +893,8 @@ class JennyBrowserBridge(context: Context, slot: Int, private val persistent: Bo
         5_000L, errorJson("the main thread did not answer"), TAG, runLate = true,
     ) {
         val wv = webView ?: return@call errorJson("no browser session is open")
-        userDrivingBlock()?.let { return@call it }
         KiraWatch.target = wv
         KiraWatch.bridge = this
-        KiraWatch.userDriving = false
         val ctx = wv.context.applicationContext
         ctx.startActivity(
             Intent(ctx, KiraWatchActivity::class.java)
@@ -949,7 +932,6 @@ class JennyBrowserBridge(context: Context, slot: Int, private val persistent: Bo
         }
         KiraWatch.target = wv
         KiraWatch.bridge = this
-        KiraWatch.userDriving = true
         if (url.isNotBlank()) wv.loadUrl(url)
         if (KiraWatch.activity == null) {
             val ctx = wv.context.applicationContext
@@ -964,9 +946,6 @@ class JennyBrowserBridge(context: Context, slot: Int, private val persistent: Bo
     /** Vero mentre la schermata del browser e' aperta su questa sessione. */
     fun isScreenOpen(): Boolean =
         KiraWatch.activity != null && KiraWatch.bridge === this
-
-    /** Vero mentre a guidare e' l'utente. */
-    fun isUserDriving(): Boolean = KiraWatch.userDriving && KiraWatch.bridge === this
 
     /**
      * L'utente ridà il controllo a Kira: il perimetro riparte dal dominio dove

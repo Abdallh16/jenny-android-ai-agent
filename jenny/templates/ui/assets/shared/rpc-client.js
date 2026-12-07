@@ -119,6 +119,12 @@ export const rpc = {
     return send(`browser.${method}`, params);
   },
 
+  /** Perche' Kira e' sveglia e quando torna a dormire (`gateway.status`):
+   *  `jenny/webui/gateway_commands.py`. Sola lettura. */
+  gateway(method, params = {}) {
+    return send(`gateway.${method}`, params);
+  },
+
   /** La «Rete di casa» dell'officina (`network.add`, `network.remove`):
    *  `jenny/webui/network_commands.py`. */
   network(method, params = {}) {

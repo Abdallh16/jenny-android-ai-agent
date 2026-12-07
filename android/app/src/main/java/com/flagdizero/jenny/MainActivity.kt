@@ -1256,6 +1256,8 @@ class MainActivity : AppCompatActivity() {
         // Con la UI dietro non c'e' nessuno da tenere svegli: il ciclo di vita
         // puo' far dormire il gateway (v. KiraLifecycleBridge).
         KiraUi.visible = false
+        // Da qui parte la finestra calda del sonno (`KiraLifecycleBridge`).
+        KiraUi.hiddenAtMs = System.currentTimeMillis()
         isChatOnScreen = false
         notebookChatOnScreen = null
         // ...e la mascotte flottante può tornare a schermo: l'app non è più
@@ -1369,7 +1371,8 @@ class MainActivity : AppCompatActivity() {
        log e l'attesa del socket finisce in `showError()`, che è quel che
        l'utente deve vedere invece di un'app che si chiude. */
     private fun startGatewayService() {
-        GatewayStarter.ensureUp(this, reason = "activity")
+        // L'utente ha aperto Kira: il sonno cade, sempre (v. `GatewayQuiet`).
+        GatewayStarter.ensureUp(this, reason = "activity", force = true)
     }
 
     /**

@@ -71,6 +71,8 @@ TOOL_FAMILIES: dict[str, str] = {
             "memory",
             "ui_view", "my", "subagent_status", "list_exec_sessions", "update_status",
             "ssh_hosts", "get_recent_logs", "notebook", "screen", "phone_snapshot",
+            # Guarda l'elenco dei propri strumenti: legge, non tocca niente.
+            "my_tools",
         ),
         "read",
     ),

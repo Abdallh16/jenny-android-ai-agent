@@ -14,6 +14,11 @@ import org.json.JSONObject
 object KiraUi {
     @Volatile
     var visible: Boolean = false
+
+    /** Quando la UI e' sparita l'ultima volta (0 = mai vista). Serve alla
+     *  finestra calda: v. `KiraLifecycleBridge.WARM_MS`. */
+    @Volatile
+    var hiddenAtMs: Long = 0L
 }
 
 /**
@@ -46,10 +51,28 @@ class KiraLifecycleBridge(private val context: Context) {
         val nextDueMs = report.optLong("nextDueMs", 0L)
         val reason = report.optString("reason", "")
 
+        // La scadenza serve anche quando non si dorme: e' quella che `sleepIfIdle`
+        // scrive su disco, e senza di lei un riavvio del telefono non saprebbe
+        // quando rimettere su il gateway.
+        GatewayQuiet.noteNextDue(nextDueMs)
+
         val live = service ?: return """{"sleep":false,"reason":"the gateway is not running"}"""
         live.setWorking(running)
+        // "Resta su per Telegram": l'utente ha scelto la notifica in cambio
+        // dell'ascolto. Vale prima di ogni altra ragione.
+        if (GatewayQuiet.isKeepAwake(context)) {
+            return """{"sleep":false,"reason":"keep-awake for Telegram"}"""
+        }
         if (running) return """{"sleep":false,"reason":"working"}"""
         if (KiraUi.visible) return """{"sleep":false,"reason":"the ui is open"}"""
+        // Finestra calda: chi ha appena chiuso l'app la riapre quasi sempre
+        // entro pochi secondi (copiare qualcosa, tornare da un'altra app), e
+        // un avvio a freddo di Python costa piu' di quei minuti di riposo. La
+        // notifica resta, ma dice che e' in riposo — e sparisce dopo.
+        val hidden = KiraUi.hiddenAtMs
+        if (hidden > 0L && System.currentTimeMillis() - hidden < WARM_MS) {
+            return """{"sleep":false,"reason":"the app was just closed"}"""
+        }
         if (nextDueMs > 0 && nextDueMs - System.currentTimeMillis() <= GRACE_MS) {
             return """{"sleep":false,"reason":"a job is due soon"}"""
         }
@@ -61,9 +84,43 @@ class KiraLifecycleBridge(private val context: Context) {
         return """{"sleep":true,"shutdown":true,"reason":${JSONObject.quote(reason)}}"""
     }
 
+    /**
+     * Lo stato del sonno, per la riga in Impostazioni (``gateway.status``).
+     *
+     * Un metodo e non un campo: la preferenza puo' cambiare fra una chiamata e
+     * l'altra, e un valore letto una volta sola resterebbe fermo al primo
+     * sonno. Il ponte e' gia' istanziato per il ``sync``, quindi non costa
+     * niente in piu'.
+     */
+    fun keepAwake(): Boolean = GatewayQuiet.isKeepAwake(context)
+
+    fun setKeepAwake(enabled: Boolean): String {
+        val saved = GatewayQuiet.setKeepAwake(context, enabled)
+        // La notifica lo dice subito, senza aspettare il tick del minuto: e' la
+        // riga che spiega perche' resta su.
+        GatewayService.instance?.refreshNotification()
+        return JSONObject().put("keepAwake", saved).toString()
+    }
+
+    fun sleepState(): String = JSONObject()
+        .put("asleep", GatewayQuiet.isAsleep(context))
+        .put("keepAwake", GatewayQuiet.isKeepAwake(context))
+        .put("sleepReason", GatewayQuiet.sleepReason(context))
+        .put("nextDueMs", GatewayQuiet.nextDueMs(context))
+        .put("sleptAtMs", GatewayQuiet.sleptAtMs(context))
+        .toString()
+
     companion object {
         /** La stessa tolleranza di `lifecycle.DEFAULT_GRACE_MS`: spegnersi per
          *  riaccendersi fra due minuti costa piu' di quel che risparmia. */
         private const val GRACE_MS = 5 * 60 * 1000L
+
+        /** Quanto resta su dopo che l'app si e' chiusa.
+         *
+         *  Non e' pigrizia: e' il tempo di un avvio a freddo di Python, che
+         *  l'utente pagherebbe *ogni* volta che riapre l'app per un secondo.
+         *  Tre minuti coprono il caso vero (tornare da un'altra app) e
+         *  lasciano la notte senza notifica. */
+        private const val WARM_MS = 3 * 60 * 1000L
     }
 }

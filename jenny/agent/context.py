@@ -213,6 +213,20 @@ def _turn_is_writable() -> bool:
     return scope is None or scope.writable
 
 
+def _browser_gate_state() -> dict[str, str]:
+    """Lo stato dei ``browser_*``, perche' il prompt lo dica invece di indovinarlo.
+
+    Non solleva mai: un prompt che non si costruisce e' peggio di un prompt che
+    ammette di non sapere.
+    """
+    try:
+        from jenny.agent.tools.browser import gate_state
+
+        return gate_state()
+    except Exception:  # noqa: BLE001
+        return {"state": "unknown", "detail": ""}
+
+
 def _absolute_workspace(root: Path) -> Path:
     """La radice del workspace in forma assoluta e normalizzata.
 
@@ -470,6 +484,7 @@ class ContextBuilder:
             "agent/tool_contract.md",
             orchestrator=orchestrating,
             has=self._tool_predicate(tool_names),
+            browser_state=_browser_gate_state(),
             output_path=str(get_output_path(_absolute_workspace(root))),
             # Due sezioni di quel template parlano del workspace come se fosse
             # sempre la cartella di lavoro: ``output/`` come destinazione di quel

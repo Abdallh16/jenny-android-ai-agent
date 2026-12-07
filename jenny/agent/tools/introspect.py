@@ -123,7 +123,57 @@ def _read_from_source_root(target: str, obj: Any) -> tuple[str, str] | None:
     return None
 
 
+@tool_parameters(tool_parameters_schema())
+class MyToolsTool(Tool):
+    """Elenca i tool che questa esecuzione ha davvero, per nome.
+
+    Nasce dal 7/12/2026: l'utente chiedeva «قوليلي أدواتك» e lei rispondeva
+    dall'idea che aveva di se', non da quel che aveva in mano — e per due giorni
+    ha detto «il browser e' spento» mentre il suo registro non aveva nessun
+    ``browser_*``. La lista che serve e' quella viva del registry, non quella
+    scritta nel prompt.
+
+    ``ctx.registry`` e' il registro che il loader ha esposto al contesto (vedi
+    ``ToolLoader.load``): e' lo stesso che il turno interroga, quindi la
+    risposta e' la verita' di adesso, non una fotografia dell'avvio.
+    """
+
+    _scopes = {"core", "orchestrator", "subagent"}
+
+    name = "my_tools"
+    description = (
+        "List the tools you actually have in this run, by name. Use it when the "
+        "user asks what you can do or which tools you have, instead of guessing "
+        "from memory."
+    )
+    read_only = True
+
+    def __init__(self, registry: Any = None) -> None:
+        self._registry = registry
+
+    @classmethod
+    def create(cls, ctx: Any) -> Tool:
+        return cls(getattr(ctx, "registry", None))
+
+    @classmethod
+    def enabled(cls, ctx: Any) -> bool:
+        return True
+
+    async def execute(self, **params: Any) -> str:
+        registry = self._registry
+        names = sorted(getattr(registry, "tool_names", []) or [])
+        if not names:
+            return "No tools are registered in this run."
+        browser = [n for n in names if n.startswith("browser_")]
+        head = f"{len(names)} tools in this run."
+        if browser:
+            head += " Browser: " + ", ".join(browser) + "."
+        else:
+            head += " No browser_* tools in this run."
+        return head + " " + ", ".join(names)
+
+
 # Registrazione esplicita dei tool di questo modulo (Fase 5.3): il
 # ToolLoader legge questa lista invece della reflection dir(). Un nuovo
 # tool va aggiunto qui esplicitamente.
-TOOLS = [GetSourceTool]
+TOOLS = [GetSourceTool, MyToolsTool]

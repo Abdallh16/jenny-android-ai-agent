@@ -24,6 +24,21 @@ def _run(coro):
 # ── browser.status dice il perche', non solo «no» ───────────────────────────
 
 
+@pytest.fixture(autouse=True)
+def _tools_loaded(monkeypatch):
+    """Il registro dell'ultimo turno ha i ``browser_*``: e' il caso normale.
+
+    Da quando lo stato guarda anche il registro vivo (`registry_state`), senza
+    questa riga ogni test dipenderebbe da quale altro test ha caricato i tool
+    prima — cioe' dall'ordine, che e' il modo peggiore di avere un banco verde.
+    """
+    from jenny.agent.tools import loader as tool_loader
+
+    monkeypatch.setattr(
+        tool_loader, "last_load", lambda: ("core", frozenset({"browser_open"})),
+    )
+
+
 @pytest.mark.parametrize(
     ("android", "web", "expected"),
     [(None, True, "no_android"), (object(), False, "web_off"), (object(), True, "ready")],
@@ -36,6 +51,33 @@ def test_status_names_the_reason(monkeypatch, android, web, expected) -> None:
     assert out["state"] == expected
 
 
+@pytest.mark.parametrize(
+    ("android", "web", "expected_detail"),
+    [
+        (None, True, "no Android context"),
+        (object(), False, "tools.androidWeb.enable is false"),
+    ],
+)
+def test_status_carries_a_detail_line_for_every_state(
+    monkeypatch, android, web, expected_detail,
+) -> None:
+    """Il pannello stampa il perche' accanto allo stato: senza, una riga "no" e'
+    indistinguibile da un difetto diverso (7/12/2026)."""
+    monkeypatch.setattr(browser_commands, "_android_context", lambda: android)
+    monkeypatch.setattr(browser_commands, "_web_enabled", lambda: web)
+    out = _run(browser_commands.browser_status(None, {}))
+    assert expected_detail in out["detail"]
+
+
+def test_the_gate_state_agrees_with_the_panel(monkeypatch) -> None:
+    """La stessa verita' per il prompt e per il pannello: una sola funzione."""
+    monkeypatch.setattr(browser, "_resolve_bridge_class", lambda: object)
+    monkeypatch.setattr(
+        "jenny.runtime.context.get_android_context", lambda: None,
+    )
+    assert browser.gate_state()["state"] == "no_android"
+
+
 def test_status_says_when_the_native_bridge_does_not_load(monkeypatch) -> None:
     def boom():
         raise RuntimeError("no bridge")
@@ -44,6 +86,24 @@ def test_status_says_when_the_native_bridge_does_not_load(monkeypatch) -> None:
     monkeypatch.setattr(browser_commands, "_web_enabled", lambda: True)
     monkeypatch.setattr(browser, "_resolve_bridge_class", boom)
     assert _run(browser_commands.browser_status(None, {}))["state"] == "no_bridge"
+
+
+def test_ready_still_says_when_the_turn_has_no_browser_tools(monkeypatch) -> None:
+    """Il gate aperto non basta: se il turno non ha caricato i browser_*, il
+    pannello lo dice invece di un «pronto» che manda fuori strada."""
+    from jenny.agent.tools import loader as tool_loader
+
+    monkeypatch.setattr(browser_commands, "_android_context", lambda: object())
+    monkeypatch.setattr(browser_commands, "_web_enabled", lambda: True)
+    monkeypatch.setattr(browser, "_resolve_bridge_class", lambda: object)
+    monkeypatch.setattr(
+        tool_loader, "last_load",
+        lambda: ("orchestrator", frozenset({"chrome_open", "phone_do", "message"})),
+    )
+    out = _run(browser_commands.browser_status(None, {}))
+    assert out["state"] == "not_in_scope"
+    assert "without browser_*" in out["detail"]
+    assert "orchestrator" in out["detail"], "lo scope e' la causa: va nominato"
 
 
 def test_show_refuses_anything_but_http(monkeypatch) -> None:
@@ -192,8 +252,32 @@ def test_the_prompt_lists_the_browser_tools_she_has() -> None:
 
 def test_the_prompt_says_plainly_when_the_in_app_browser_is_off() -> None:
     text = _contract({"chrome_open", "chrome_snapshot"})
-    assert "switched off in this run" in text
+    assert "It is not available in this run" in text
     assert "an in-app browser" in text
+
+
+def test_the_prompt_names_the_real_state_not_the_switch() -> None:
+    """Con i browser_* assenti il prompt dice lo stato vero (7/12/2026: diceva
+    «l'impostazione e' chiusa» mentre l'interruttore era acceso)."""
+    from jenny.utils.prompt_templates import render_template
+
+    for state, fragment in (
+        ("no_bridge", "the phone's WebView failed to load"),
+        ("module_missing", "the browser code did not load"),
+        ("web_off", "the switch is off"),
+        ("not_in_scope", "started without them"),
+    ):
+        text = render_template(
+            "agent/tool_contract.md",
+            orchestrator=True,
+            has=lambda name: name in {"chrome_open", "chrome_snapshot"},
+            browser_state={"state": state, "detail": "because"},
+            output_path="/out",
+            project=False,
+        )
+        assert f"state `{state}`" in text
+        assert fragment in text
+        assert "usually because web access is off" not in text
 
 
 def test_the_prompt_tells_her_a_missing_result_is_a_failure() -> None:

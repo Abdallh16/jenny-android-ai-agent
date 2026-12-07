@@ -698,8 +698,31 @@
         "no_android": "Solo nell'app Android.",
         "no_bridge": "Non disponibile: la WebView di questo telefono non si e' caricata.",
         "unknown": "Non riesco a controllare.",
-        "module_missing": "Non disponibile: il modulo del browser non si e' caricato su questo telefono."
-      }
+        "module_missing": "Non disponibile: il modulo del browser non si e' caricato su questo telefono.",
+        "not_in_scope": "gli strumenti del browser mancano dal suo giro attuale (non e' un'impostazione)"
+      },
+      "enable": "Il browser di Kira e il web",
+      "enableHint": "Spento, Kira non apre pagine e non usa il suo browser. Gli strumenti funzionano appena e' acceso, e tornano dopo un riavvio."
+    },
+    "gateway": {
+      "title": "Sfondo",
+      "hint": "Kira in background",
+      "awake": "In esecuzione",
+      "note": "Gira solo quando c'e' lavoro. Senza niente da fare si spegne e la notifica sparisce.",
+      "nextDue": "Si risveglia fra {minutes} min",
+      "noDue": "Niente in agenda",
+      "reason": {
+        "busy_turn": "sta lavorando a un turno",
+        "helpers": "aiutanti al lavoro",
+        "browser": "browser aperto",
+        "inbound": "messaggi in coda",
+        "idle_empty": "niente da fare, quindi dorme",
+        "idle_scheduled": "in attesa del prossimo lavoro",
+        "unknown": "non si sa",
+        "keep_awake": "sveglia per Telegram"
+      },
+      "keepAwake": "Resta sveglia per Telegram",
+      "keepAwakeHint": "Acceso, Kira resta su e tiene la notifica per rispondere su Telegram ad app chiusa."
     }
   },
   "common": {

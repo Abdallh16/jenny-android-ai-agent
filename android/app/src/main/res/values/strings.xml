@@ -83,27 +83,19 @@
     <!-- Il ripiego Chrome: nome ed etichetta che l'utente vede in Accessibilità. -->
     <string name="kira_chrome_service_label">Kira — Chrome</string>
     <string name="kira_chrome_service_description">Lets Kira drive your own Chrome, in a new tab it opens itself, for pages that only work there (Google, a site that asks you to sign in). It never touches your other tabs, never types passwords or codes, and only works while you have it on.</string>
-    <string name="kira_watch_title">Kira is browsing</string>
     <string name="kira_watch_close">Close</string>
     <string name="kira_working_title">Kira is working</string>
     <string name="kira_working_text">Answering, or running a task you set. It goes away when she sleeps.</string>
+    <string name="kira_keepawake_title">Kira is up for Telegram</string>
+    <string name="kira_keepawake_text">You asked her to stay awake so she can answer Telegram while the app is closed.</string>
     <string name="kira_idle_title">Kira</string>
     <string name="kira_idle_text">Resting until the next scheduled task.</string>
     <string name="kira_power_title">Keep Kira awake when the screen is off</string>
     <string name="kira_power_body">Android saves battery by putting apps to sleep. When Kira is asleep, reminders arrive late and messages wait until you open the app. Allow Kira to stay awake in the background so they arrive on time. You can change this later in the phone settings.</string>
     <string name="kira_power_allow">Allow</string>
     <string name="kira_power_later">Not now</string>
-    <string name="kira_br_url_hint">Type an address or words to search</string>
-    <string name="kira_br_you">You are driving</string>
-    <string name="kira_br_give">Let Kira drive</string>
-    <string name="kira_br_take">I\'ll drive</string>
+    <string name="kira_br_on">Browser on</string>
+    <string name="kira_br_url_hint">Type an address</string>
     <string name="kira_br_full">Full screen</string>
     <string name="kira_br_exit_full">Show the bar</string>
-    <string name="kira_br_signout">Sign out</string>
-    <string name="kira_br_signout_title">Sign out of every site?</string>
-    <string name="kira_br_signout_body">Kira\'s browser will forget all the sites you signed in to. You will have to sign in again.</string>
-    <string name="kira_br_signout_yes">Sign out</string>
-    <string name="kira_br_signout_no">Cancel</string>
-    <string name="kira_br_signed_out">Signed out of every site</string>
-    <string name="kira_br_signout_failed">Could not sign out on this phone</string>
 </resources>

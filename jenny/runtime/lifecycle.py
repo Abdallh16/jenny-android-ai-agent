@@ -40,12 +40,19 @@ DEFAULT_GRACE_MS = 5 * 60 * 1000
 
 @dataclass(frozen=True)
 class IdleReport:
-    """Fotografia di quel che il gateway sta facendo in questo istante."""
+    """Fotografia di quel che il gateway sta facendo in questo istante.
+
+    ``code`` e' la stessa cosa di ``reason`` in forma traducibile: la riga di
+    stato in Impostazioni la mostra all'utente, e il testo qui sotto e' in
+    italiano per il log, non per lo schermo (``settings.gateway.reason.<code>``
+    in ``en``/``ar``/``it``).
+    """
 
     running: bool
     pending_inbound: int
     next_due_ms: int | None
     reason: str
+    code: str = "unknown"
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -53,6 +60,7 @@ class IdleReport:
             "pendingInbound": self.pending_inbound,
             "nextDueMs": self.next_due_ms,
             "reason": self.reason,
+            "code": self.code,
         }
 
 
@@ -145,6 +153,18 @@ def _next_due(cron: Any, now_ms: int) -> int | None:
     return soonest
 
 
+# L'ultima fotografia, per la riga di stato in Impostazioni: il ciclo di vita
+# la prende una volta al minuto e nessun altro la conserva. Vive qui e non nel
+# container perche' e' la stessa cosa che si misura, e chi la legge (il comando
+# ``gateway.status``) non deve avere in mano il container.
+_LAST: IdleReport | None = None
+
+
+def last_report() -> IdleReport | None:
+    """L'ultima fotografia misurata, o ``None`` se il ciclo non ha ancora girato."""
+    return _LAST
+
+
 def idle_report(
     *,
     agent: Any = None,
@@ -154,26 +174,48 @@ def idle_report(
     browser_sessions: int | None = None,
 ) -> IdleReport:
     """Fotografa lo stato del gateway. Non dorme, non decide: misura."""
+    global _LAST
+    report = _measure(
+        agent=agent, bus=bus, cron=cron, now_ms=now_ms, browser_sessions=browser_sessions,
+    )
+    _LAST = report
+    return report
+
+
+def _measure(
+    *,
+    agent: Any = None,
+    bus: Any = None,
+    cron: Any = None,
+    now_ms: int,
+    browser_sessions: int | None = None,
+) -> IdleReport:
+    """Il corpo di :func:`idle_report`, senza il ricordo dell'ultima misura."""
     busy = _busy_sessions(agent)
     if busy:
-        return IdleReport(True, _pending_inbound(bus), None, "turn in corso: " + ", ".join(busy[:3]))
+        return IdleReport(
+            True, _pending_inbound(bus), None,
+            "turn in corso: " + ", ".join(busy[:3]), "busy_turn",
+        )
 
     helpers = _live_helpers(agent)
     if helpers:
-        return IdleReport(True, _pending_inbound(bus), None, f"{helpers} aiutanti vivi")
+        return IdleReport(True, _pending_inbound(bus), None, f"{helpers} aiutanti vivi", "helpers")
 
     sessions = _browser_sessions() if browser_sessions is None else browser_sessions
     if sessions:
-        return IdleReport(True, _pending_inbound(bus), None, f"{sessions} sessioni di browser aperte")
+        return IdleReport(
+            True, _pending_inbound(bus), None, f"{sessions} sessioni di browser aperte", "browser",
+        )
 
     pending = _pending_inbound(bus)
     if pending:
-        return IdleReport(True, pending, None, f"{pending} messaggi in coda")
+        return IdleReport(True, pending, None, f"{pending} messaggi in coda", "inbound")
 
     due = _next_due(cron, now_ms)
     if due is None:
-        return IdleReport(False, 0, None, "niente in corso e niente in agenda")
-    return IdleReport(False, 0, due, "in attesa della prossima scadenza")
+        return IdleReport(False, 0, None, "niente in corso e niente in agenda", "idle_empty")
+    return IdleReport(False, 0, due, "in attesa della prossima scadenza", "idle_scheduled")
 
 
 def decide(report: IdleReport, *, now_ms: int, grace_ms: int = DEFAULT_GRACE_MS) -> Decision:

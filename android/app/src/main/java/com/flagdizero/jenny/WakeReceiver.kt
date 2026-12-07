@@ -63,8 +63,11 @@ class WakeReceiver : BroadcastReceiver() {
             // `wakeTick`: v. `GatewayStarter.ensureUp`. Niente `alarmFallback`:
             // siamo già dentro la finestra di allowlist di una sveglia (col FGS
             // se era esatta; se no un'altra sveglia non cambierebbe niente).
+            // `force`: una sveglia di lavoro e' l'unico motivo per cui il
+            // sonno esiste — e' il lavoro che arriva mentre dorme.
             else -> GatewayStarter.ensureUp(
                 context, reason = "wake-alarm/work", wakeTick = true, wakeCode = code,
+                force = true,
             )
         }
     }

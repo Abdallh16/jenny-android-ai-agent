@@ -279,6 +279,65 @@ def _resolve_bridge_class() -> Any:
     return jclass("com.flagdizero.jenny.JennyBrowserBridge")
 
 
+def gate_state() -> dict[str, str]:
+    """Perche' i ``browser_*`` ci sono o non ci sono, in due campi che si possono dire.
+
+    Stessa verita' di ``browser.status`` (il pannello) e del gate dei tool
+    (``AndroidWebGateMixin``): un solo posto decide, cosi' il prompt non deve
+    indovinare la causa. Il 7/12/2026 lei diceva all'utente «l'impostazione e'
+    chiusa» mentre l'interruttore era acceso: la frase veniva dal prompt, che
+    nominava l'interruttore come causa probabile. ``state`` e ``detail`` sono
+    l'unica cosa che si puo' affermare senza vedere il telefono.
+    """
+    from jenny.runtime.context import get_android_context
+
+    if get_android_context() is None:
+        return {"state": "no_android", "detail": "no Android context in this process"}
+    try:
+        from jenny.config.loader import load_config
+
+        web = getattr(load_config().tools, "android_web", None)
+    except Exception as exc:  # noqa: BLE001 — una config illeggibile si dice, non si nasconde
+        return {"state": "unknown", "detail": str(exc)[:160]}
+    if web is None or not web.enable:
+        return {"state": "web_off", "detail": "tools.androidWeb.enable is false"}
+    try:
+        _resolve_bridge_class()
+    except Exception as exc:  # noqa: BLE001 — la classe nativa non si carica
+        return {"state": "no_bridge", "detail": str(exc)[:160]}
+    return registry_state()
+
+
+def registry_state() -> dict[str, str]:
+    """I ``browser_*`` sono nel registro dell'ultimo caricamento, o no?
+
+    La domanda che il 7/12/2026 nessuno faceva: modulo, bridge e interruttore
+    possono dire tutti di si' mentre l'agente gira con uno scope che non li
+    carica (``orchestrator``, acceso di default, e i ``browser_*`` non c'erano).
+    Sta in una funzione a se' perche' la chiedono il prompt e il pannello, e
+    devono ottenere la stessa risposta.
+    """
+    try:
+        from jenny.agent.tools.loader import last_load
+
+        loaded = last_load()
+    except Exception:  # noqa: BLE001
+        loaded = None
+    if loaded is None:
+        return {"state": "ready", "detail": "no tool load yet in this run"}
+    scope, names = loaded
+    mine = sorted(n for n in names if n.startswith("browser_"))
+    if not mine:
+        return {
+            "state": "not_in_scope",
+            "detail": (
+                f"her main agent loaded {len(names)} tools in scope '{scope}' "
+                "without browser_*"
+            ),
+        }
+    return {"state": "ready", "detail": "browser tools in this run: " + ", ".join(mine)}
+
+
 def _construct_bridge(
     bridge_cls: Any, context: Any, slot: int, persistent: bool = False,
 ) -> Any:
@@ -811,7 +870,13 @@ class _BrowserToolBase(AndroidWebGateMixin, Tool):
     agente, che sono quelle che si pestano.
     """
 
-    _scopes = {"core", "subagent"}
+    # "orchestrator" c'e' e deve esserci: senza, la modalita' orchestratore
+    # (accesa di default) lasciava a Kira il ripiego Chrome (``chrome_*`` e'
+    # in quello scope) e le toglieva il suo browser — il 7/12/2026 il pannello
+    # diceva «pronto» e lei rispondeva che l'impostazione era chiusa. La
+    # modalita' toglie i tool che gonfiano la sessione *dell'utente*: il
+    # browser invece e' la superficie che l'utente guarda, e la guida lei.
+    _scopes = {"core", "orchestrator", "subagent"}
 
     @property
     def exclusive(self) -> bool:

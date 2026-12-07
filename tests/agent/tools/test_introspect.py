@@ -278,7 +278,7 @@ def test_tool_to_schema_contract():
 
 
 def test_get_source_appears_in_module_tools_registry():
-    assert introspect.TOOLS == [GetSourceTool]
+    assert set(introspect.TOOLS) == {GetSourceTool, introspect.MyToolsTool}
 
 
 def test_inspect_getsource_sanity_unaffected_outside_monkeypatch():

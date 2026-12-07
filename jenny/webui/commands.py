@@ -1572,6 +1572,8 @@ _COMMAND_FAMILIES: dict[str, tuple[str, str]] = {
     "mcp": ("jenny.webui.mcp_commands", "MCP_COMMANDS"),
     # Il browser di Kira aperto dall'utente: accesso, vista dal vivo, esci.
     "browser": ("jenny.webui.browser_commands", "BROWSER_COMMANDS"),
+    # Perche' e' sveglia e quando torna a dormire (`gateway.status`).
+    "gateway": ("jenny.webui.gateway_commands", "GATEWAY_COMMANDS"),
 }
 
 

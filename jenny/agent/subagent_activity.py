@@ -1022,6 +1022,14 @@ def _end_get_source(args: Mapping[str, Any], outcome: _Outcome) -> str:
     return f"{_plural(outcome.lines, 'line')} of source"
 
 
+def _start_my_tools(args: Mapping[str, Any]) -> str:
+    return "listing its own tools"
+
+
+def _end_my_tools(args: Mapping[str, Any], outcome: _Outcome) -> str:
+    return "tools listed"
+
+
 def _start_get_location(args: Mapping[str, Any]) -> str:
     if _arg_bool(args, "precise"):
         return "getting device location (fresh GPS fix)"
@@ -1229,6 +1237,7 @@ _FORMATTERS: dict[str, tuple[_StartFn, _EndFn]] = {
     "grep": (_start_grep, _end_grep),
     "get_recent_logs": (_start_get_recent_logs, _end_get_recent_logs),
     "get_source": (_start_get_source, _end_get_source),
+    "my_tools": (_start_my_tools, _end_my_tools),
     "get_location": (_start_get_location, _end_get_location),
     "find_place": (_start_find_place, _end_find_place),
     "ssh_hosts": (_start_ssh_hosts, _end_ssh_hosts),

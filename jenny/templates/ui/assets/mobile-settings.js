@@ -93,7 +93,7 @@ export const DRAWERS = {
     sections: ['whoThinks', 'parameters', 'battery', 'system'],
   },
   hands: {
-    sections: ['webSearch', 'position', 'ssh', 'telegram', 'remote', 'peers', 'homeNet', 'skill', 'scheduling', 'browser', 'mcp'],
+    sections: ['webSearch', 'position', 'ssh', 'telegram', 'remote', 'peers', 'homeNet', 'skill', 'scheduling', 'browser', 'gateway', 'mcp'],
   },
   /* In Memoria «file» e' l'**ultima**, e non e' un dettaglio d'ordine: da
      quando quella scheda contiene l'esploratore vero la sua altezza dipende da
@@ -390,6 +390,7 @@ export class SettingsController {
       // Mani
       webSearch: () => this._group('webSearch', i18n.t('settings.webSearch'), this._renderWebSearch(d)),
       browser: () => this._group('browser', i18n.t('settings.browser.title'), this._renderBrowser()),
+      gateway: () => this._group('gateway', i18n.t('settings.gateway.title'), this._renderGateway()),
       mcp: () => this._group('mcp', i18n.t('settings.mcp.title'), this._renderMcp()),
       position: () => this._group('position', i18n.t('settings.location.section'), this._renderLocation(d)),
       ssh: () => this._group('ssh', i18n.t('settings.ssh.title'), this._renderSsh()),
@@ -1420,16 +1421,12 @@ export class SettingsController {
      suoi limiti, l'altra e' un permesso su un sensore del telefono — e la
      tavola le tiene in due gruppi. `_renderLocation` era gia' un metodo suo:
      qui resta solo da togliere la ricerca dal suo. */
+  /* L'interruttore del web non sta piu' qui: e' uno solo, nella riga del
+     browser (7/12/2026). Due switch sullo stesso campo erano due modi di
+     chiedere la stessa cosa, e lui ne ha visto uno solo — quello sbagliato. */
   _renderWebSearch(d) {
     const ws = d.web_search || {};
     return `
-      <div class="settings-field settings-toggle-row">
-        <label class="settings-label" for="web-access-toggle">${i18n.t('settings.webAccess.enable', { name: botName.get() })}</label>
-        <label class="toggle-switch">
-          <input type="checkbox" id="web-access-toggle" ${ws.enabled === false ? '' : 'checked'}>
-          <span class="toggle-slider"></span>
-        </label>
-      </div>
       <p class="settings-hint" style="margin:6px 0 10px;font-size:12px;color:var(--text-faint)">${i18n.t('settings.webAccess.hint', { name: botName.get() })}</p>
       ${this._field(i18n.t('settings.maxResults'), 'number', 'ws_max', ws.max_results ?? 8, i18n.t('settings.maxResultsPlaceholder'))}
       ${this._field(i18n.t('settings.timeoutSec'), 'number', 'ws_timeout', ws.timeout ?? 30, i18n.t('settings.timeoutPlaceholder'))}
@@ -1501,12 +1498,99 @@ export class SettingsController {
      quello dell'ultimo giro di scoperta — `unknown` quando non c'e' stato un
      giro, che e' diverso da "rotto" e va detto diversamente. */
 
+  /* Il sonno: perche' e' sveglia adesso, e quando torna a dormire.
+     E' la riga che rende verificabile dall'esterno una cosa che si vede solo
+     dal comportamento — la notifica che sparisce. Senza, "non dorme" e "dorme
+     ma qualcosa la riaccende" sono indistinguibili senza logcat. */
+  _renderGateway() {
+    return `<div id="gateway-block">
+      <div class="settings-field settings-toggle-row">
+        <label class="settings-label" for="gateway-keep-toggle">${i18n.t('settings.gateway.keepAwake')}</label>
+        <label class="toggle-switch">
+          <input type="checkbox" id="gateway-keep-toggle">
+          <span class="toggle-slider"></span>
+        </label>
+      </div>
+      <p class="settings-hint" style="margin:6px 0 10px;font-size:12px;color:var(--text-faint)">${i18n.t('settings.gateway.keepAwakeHint')}</p>
+      <div class="settings-row"><div class="settings-row-main">
+        <span class="settings-row-hint">${i18n.t('settings.gateway.hint')}</span>
+        <span class="settings-row-value" id="gateway-status">${i18n.t('settings.loading')}</span>
+      </div></div>
+      <p class="settings-hint" style="margin:6px 0 0;font-size:12px;color:var(--text-faint)">${i18n.t('settings.gateway.note')}</p>
+    </div>`;
+  }
+
+  async _loadGateway() {
+    const gen = this._gen;
+    const block = this.contentEl.querySelector('#gateway-block');
+    if (!block) return;
+    let res = null;
+    try {
+      res = await rpc.gateway('status');
+    } catch {
+      res = null;
+    }
+    if (this._stale(gen)) return;
+    const el = block.querySelector('#gateway-status');
+    if (!el) return;
+    if (!res) {
+      el.textContent = i18n.t('settings.gateway.reason.unknown');
+      return;
+    }
+    const keep = block.querySelector('#gateway-keep-toggle');
+    if (keep) keep.checked = Boolean(res.keepAwake);
+    const known = ['busy_turn', 'helpers', 'browser', 'inbound', 'idle_empty', 'idle_scheduled'];
+    const code = known.includes(res.code) ? res.code : 'unknown';
+    /* Con l'interruttore acceso la ragione vera e' quella, non l'ultimo giro
+       del ciclo di vita: dire "niente da fare" mentre e' su per scelta sarebbe
+       una riga che contraddice il suo stesso interruttore. */
+    if (res.keepAwake) {
+      el.textContent = [
+        i18n.t('settings.gateway.awake'),
+        i18n.t('settings.gateway.reason.keep_awake'),
+      ].join(' · ');
+      return;
+    }
+    const parts = [i18n.t('settings.gateway.awake'), i18n.t(`settings.gateway.reason.${code}`)];
+    const due = Number(res.nextDueMs || 0) - Date.now();
+    if (due > 0) {
+      parts.push(i18n.t('settings.gateway.nextDue', { minutes: Math.max(1, Math.round(due / 60000)) }));
+    } else if (!res.nextDueMs) {
+      parts.push(i18n.t('settings.gateway.noDue'));
+    }
+    el.textContent = parts.join(' · ');
+    /* Una volta sola: `_loadGateway` rigira a ogni salvataggio, e un
+       `addEventListener` senza guardia impilerebbe un handler per giro. */
+    if (keep && !keep.dataset.wired) {
+      keep.dataset.wired = '1';
+      keep.addEventListener('change', async () => {
+        try {
+          await rpc.gateway('keepAwake', { enabled: keep.checked });
+          showToast(i18n.t('settings.saved'));
+        } catch {
+          keep.checked = !keep.checked;
+          showToast(i18n.t('settings.saveError'), 'error');
+        }
+        this._loadGateway();
+      });
+    }
+  }
+
   /* Il browser di Kira: aprirlo, uscire dai siti, e dire com'e' messo. Lo stato
      arriva da `browser.status` e non si inventa: se e' spento lo dice e dice
      come si riaccende, perche' un «non ce l'ho» muto e' proprio il difetto che
      ha fatto cercare questo pannello. */
   _renderBrowser() {
+    const on = this.data?.web_search?.enabled !== false;
     return `<div id="browser-block">
+      <div class="settings-field settings-toggle-row">
+        <label class="settings-label" for="browser-enable-toggle">${i18n.t('settings.browser.enable')}</label>
+        <label class="toggle-switch">
+          <input type="checkbox" id="browser-enable-toggle" ${on ? 'checked' : ''}>
+          <span class="toggle-slider"></span>
+        </label>
+      </div>
+      <p class="settings-hint" style="margin:6px 0 10px;font-size:12px;color:var(--text-faint)">${i18n.t('settings.browser.enableHint')}</p>
       <div class="settings-row"><div class="settings-row-main">
         <span class="settings-row-hint">${i18n.t('settings.browser.hint')}</span>
         <span class="settings-row-value" id="browser-status">${i18n.t('settings.loading')}</span>
@@ -1521,15 +1605,23 @@ export class SettingsController {
     const block = this.contentEl.querySelector('#browser-block');
     if (!block) return;
     let state = 'unknown';
+    let detail = '';
     try {
-      state = (await rpc.browser('status')).state;
+      const res = await rpc.browser('status');
+      state = res.state;
+      detail = String(res.detail || '');
     } catch {
       state = 'unknown';
     }
     if (this._stale(gen)) return;
     const status = block.querySelector('#browser-status');
-    const known = ['ready', 'web_off', 'no_android', 'no_bridge', 'module_missing'];
-    if (status) status.textContent = i18n.t(`settings.browser.status.${known.includes(state) ? state : 'unknown'}`);
+    const known = [
+      'ready', 'web_off', 'no_android', 'no_bridge', 'module_missing', 'not_in_scope',
+    ];
+    /* Il perche' accanto allo stato, sempre: una riga che dice solo "no" e' la
+       ragione per cui questo pannello e' stato cercato per due giorni. */
+    const line = i18n.t(`settings.browser.status.${known.includes(state) ? state : 'unknown'}`);
+    if (status) status.textContent = detail ? `${line} · ${detail}` : line;
     const open = block.querySelector('#browser-open');
     if (open) {
       open.disabled = state !== 'ready';
@@ -3005,6 +3097,7 @@ export class SettingsController {
     // MCP: la card si disegna subito e si riempie quando lo stato arriva.
     this._loadMcp();
     this._loadBrowser();
+    this._loadGateway();
 
     // Telegram: in cassetto solo la riga. Il widget lo monta `_openTelegram`
     // quando il pannello si apre — prima, il suo contenitore non esiste.
@@ -3073,7 +3166,7 @@ export class SettingsController {
 
     /* Il web di Jenny: si salva al cambio. Il toast dice quando vale, perché
        la chat lo vede solo dal prossimo avvio (`network.web_access`). */
-    const webToggle = this.contentEl.querySelector('#web-access-toggle');
+    const webToggle = this.contentEl.querySelector('#browser-enable-toggle');
     if (webToggle) {
       webToggle.addEventListener('change', () => {
         const enabled = webToggle.checked;
@@ -3081,6 +3174,7 @@ export class SettingsController {
           .then((res) => {
             if (this.data && res?.web_search) this.data.web_search = res.web_search;
             showToast(i18n.t(res?.requires_restart ? 'settings.webAccess.saved' : 'settings.saved'));
+            this._loadBrowser();
           })
           .catch(() => {
             webToggle.checked = !enabled;  // rollback sull'errore

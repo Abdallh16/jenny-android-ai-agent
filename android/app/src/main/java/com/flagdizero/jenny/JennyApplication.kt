@@ -183,7 +183,12 @@ class JennyApplication : Application() {
         // l'avvio del FGS da background può essere rifiutato. Il trigger da
         // foreground di solito no (c'è un'activity viva), ma la callback di rete
         // sì, e distinguere i due casi qui significherebbe indovinare.
-        GatewayStarter.ensureUpIfDown(this, reason, alarmFallback = true)
+        // Solo l'app aperta e' un motivo per svegliarla: la rete che torna
+        // succede dieci volte al giorno e non e' un lavoro. Il resto lo decide
+        // `GatewayStarter` (`force`), qui si dice solo chi ha diritto a forzare.
+        GatewayStarter.ensureUpIfDown(
+            this, reason, alarmFallback = true, force = reason == "app-foreground",
+        )
     }
 
     /**

@@ -29,6 +29,45 @@ def _bridge(context: Any) -> Any:
     return jclass("com.flagdizero.jenny.KiraLifecycleBridge")(context)
 
 
+async def state() -> dict[str, Any]:
+    """Lo stato del sonno salvato da Kotlin: dorme, perche', e quando torna.
+
+    Serve alla riga in Impostazioni (``gateway.status``). Il valore piu'
+    importante e' ``nextDueMs``: e' la scadenza che ``sleepIfIdle`` scrive su
+    disco, cioe' l'unico motivo per cui un riavvio del telefono sa ancora
+    quando rimettere su il gateway. Fuori da Android (host, test) non c'e'
+    nessun ponte, e la risposta e' vuota.
+    """
+    context = get_android_context()
+    if context is None:
+        return {}
+    try:
+        bridge = await asyncio.to_thread(_bridge, context)
+        raw = str(await asyncio.to_thread(bridge.sleepState))
+        return json.loads(raw) if raw else {}
+    except Exception:
+        logger.opt(exception=True).debug("Sleep state bridge call failed")
+        return {}
+
+
+async def set_keep_awake(enabled: bool) -> bool:
+    """Accende o spegne "resta su per Telegram". Ritorna il valore salvato.
+
+    La preferenza e' di Kotlin e non del config: la leggono le sei strade di
+    riavvio, che girano prima che Python esista (boot, watchdog, WorkManager).
+    """
+    context = get_android_context()
+    if context is None:
+        return False
+    try:
+        bridge = await asyncio.to_thread(_bridge, context)
+        raw = str(await asyncio.to_thread(bridge.setKeepAwake, bool(enabled)))
+        return bool(json.loads(raw).get("keepAwake")) if raw else False
+    except Exception:
+        logger.opt(exception=True).debug("Keep-awake bridge call failed")
+        return False
+
+
 async def sync(report: IdleReport) -> str:
     """Manda la fotografia a Kotlin. Non solleva mai: un ponte rotto non deve
     fermare il tick che lo ha chiamato."""
