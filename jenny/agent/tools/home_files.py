@@ -339,7 +339,7 @@ class _HomeTool(Tool):
 @tool_parameters(
     tool_parameters_schema(
         path=StringSchema("folder to look at, relative to your home (default: the whole home)"),
-        depth=IntegerSchema(1, 4, description="how many levels to show (default 2)"),
+        depth=IntegerSchema(description="how many levels to show (default 2)", minimum=1, maximum=4),
     )
 )
 class WorkspaceTreeTool(_HomeTool):
@@ -450,7 +450,7 @@ class FileCopyTool(_HomeTool):
 @tool_parameters(
     tool_parameters_schema(
         path=StringSchema("what to remove, relative to your home or absolute inside it"),
-        recursive=BooleanSchema("required to remove a folder that still has something in it"),
+        recursive=BooleanSchema(description="required to remove a folder that still has something in it"),
         required=["path"],
     )
 )
