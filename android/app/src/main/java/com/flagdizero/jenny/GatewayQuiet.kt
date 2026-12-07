@@ -74,16 +74,17 @@ object GatewayQuiet {
         return isKeepAwake(appContext)
     }
 
-    fun isAsleep(context: Context): Boolean = try {
+    fun isAsleep(context: Context): Boolean {
         // Acceso l'interruttore, non dorme mai: una riga sola, cosi' nessuna
         // delle sei strade di riavvio deve ricordarsene per conto suo.
-        if (isKeepAwake(context)) return false
-        prefs(context).getBoolean(KEY_ASLEEP, false)
-    } catch (e: Exception) {
-        // Nel dubbio "sveglia": non avviare e' un danno silenzioso (un
-        // promemoria perso), avviare e' solo la notifica di prima.
-        Log.w(TAG, "Could not read the sleep flag: assuming awake", e)
-        false
+        return try {
+            if (isKeepAwake(context)) false else prefs(context).getBoolean(KEY_ASLEEP, false)
+        } catch (e: Exception) {
+            // Nel dubbio "sveglia": non avviare e' un danno silenzioso (un
+            // promemoria perso), avviare e' solo la notifica di prima.
+            Log.w(TAG, "Could not read the sleep flag: assuming awake", e)
+            false
+        }
     }
 
     /** Perche' dorme, per la riga di stato in Impostazioni. */
