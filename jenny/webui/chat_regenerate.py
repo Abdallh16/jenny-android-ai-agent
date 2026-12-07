@@ -37,7 +37,7 @@ from jenny.session.keys import session_key_for_channel
 _SKIP = ("_command",)
 
 
-class RegenerateRefused(Exception):
+class RegenerateError(Exception):
     """Un «rifalla» che non si può fare, con il codice che la casa sa mostrare."""
 
     def __init__(self, code: str, message: str) -> None:
@@ -109,31 +109,31 @@ def drop_last_turn(
 ) -> Regenerated:
     """Toglie l'ultimo scambio dalla sessione e torna cosa rimandare.
 
-    Solleva :class:`RegenerateRefused` con ``busy``, ``nothing`` o ``work``.
+    Solleva :class:`RegenerateError` con ``busy``, ``nothing`` o ``work``.
     La sessione si salva **solo** quando si è deciso di procedere: un rifiuto
     non deve lasciare mezzo turno sul disco.
     """
     key = session_key_for_channel("websocket", chat_id)
     if key in set(busy):
-        raise RegenerateRefused("busy", "she is still working on that chat")
+        raise RegenerateError("busy", "she is still working on that chat")
 
     session = session_manager.get_or_create(key)
     messages: list[dict[str, Any]] = session.messages
     start = last_turn_index(messages)
     if start is None:
-        raise RegenerateRefused("nothing", "there is no answer to redo")
+        raise RegenerateError("nothing", "there is no answer to redo")
 
     tail = messages[start:]
     text = str(tail[0].get("content") or "")
     if not text.strip():
         # Una domanda fatta solo di immagini: il testo non basta a rifarla, e
         # rimandare una stringa vuota aprirebbe un turno vuoto.
-        raise RegenerateRefused("nothing", "that message has no text to redo")
+        raise RegenerateError("nothing", "that message has no text to redo")
 
     turns = turn_ids(tail)
     worked = work_of(root, turns)
     if worked:
-        raise RegenerateRefused(
+        raise RegenerateError(
             "work",
             "that answer did something on the phone: undo it first, then redo the answer",
         )

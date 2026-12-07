@@ -86,7 +86,7 @@ def test_the_question_alone_is_not_a_turn_to_redo(root: Path) -> None:
     """Un turno interrotto non si rigenera: togliere la domanda lascerebbe il vuoto."""
     sessions = _Sessions([_user("prima"), _assistant("risposta", "t-1"), _user("e adesso?")])
 
-    with pytest.raises(regen.RegenerateRefused) as caught:
+    with pytest.raises(regen.RegenerateError) as caught:
         regen.drop_last_turn(sessions, root, CHAT)
 
     assert caught.value.code == "nothing"
@@ -98,7 +98,7 @@ def test_a_busy_chat_is_left_alone(root: Path) -> None:
     sessions = _Sessions([_user("domanda"), _assistant("risposta", "t-1")])
     key = session_key_for_channel("websocket", CHAT)
 
-    with pytest.raises(regen.RegenerateRefused) as caught:
+    with pytest.raises(regen.RegenerateError) as caught:
         regen.drop_last_turn(sessions, root, CHAT, busy=(key,))
 
     assert caught.value.code == "busy"
@@ -114,7 +114,7 @@ def test_an_answer_that_did_something_asks_for_undo_first(root: Path) -> None:
     assert turn_work.read_row(root, turn) is not None
 
     sessions = _Sessions([_user("domanda"), _assistant("risposta", turn)])
-    with pytest.raises(regen.RegenerateRefused) as caught:
+    with pytest.raises(regen.RegenerateError) as caught:
         regen.drop_last_turn(sessions, root, CHAT)
 
     assert caught.value.code == "work"
@@ -156,7 +156,7 @@ def test_turn_ids_come_once_e_only_from_metadata() -> None:
 def test_a_question_with_no_text_is_refused(root: Path) -> None:
     sessions = _Sessions([{"role": "user", "content": "  "}, _assistant("risposta", "t-1")])
 
-    with pytest.raises(regen.RegenerateRefused) as caught:
+    with pytest.raises(regen.RegenerateError) as caught:
         regen.drop_last_turn(sessions, root, CHAT)
 
     assert caught.value.code == "nothing"

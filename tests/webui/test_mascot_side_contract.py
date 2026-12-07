@@ -34,7 +34,6 @@ finisce lei, che non ha stato leggibile da fuori se non il ``transform``.
 from __future__ import annotations
 
 import json
-import re
 
 from support.js_harness import UI, requires_node, run_js
 from support.kotlin_source import ANDROID_SRC, read_source
