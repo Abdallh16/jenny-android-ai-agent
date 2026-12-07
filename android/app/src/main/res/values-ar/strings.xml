@@ -66,4 +66,8 @@
     <string name="kira_br_url_hint">اكتب العنوان</string>
     <string name="kira_br_full">ملء الشاشة</string>
     <string name="kira_br_exit_full">اعرض الشريط</string>
+    <string name="loading_text">جارٍ التحميل...</string>
+    <string name="error_title">تعذّر الاتصال</string>
+    <string name="error_text">مش قادر أوصل لسيرفر البوابة.</string>
+    <string name="retry_label">جرّب تاني</string>
 </resources>

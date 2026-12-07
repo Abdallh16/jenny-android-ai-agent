@@ -101,4 +101,10 @@
     <string name="kira_br_url_hint">Type an address</string>
     <string name="kira_br_full">Full screen</string>
     <string name="kira_br_exit_full">Show the bar</string>
+    <string name="loading_title">Kira</string>
+    <string name="loading_text">Loading...</string>
+    <string name="error_icon" translatable="false">⚠</string>
+    <string name="error_title">Connection failed</string>
+    <string name="error_text">Could not connect to the\ngateway server.</string>
+    <string name="retry_label">Retry</string>
 </resources>

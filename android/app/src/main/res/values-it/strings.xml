@@ -70,4 +70,8 @@
     <string name="kira_br_url_hint">Scrivi l\'indirizzo</string>
     <string name="kira_br_full">Schermo intero</string>
     <string name="kira_br_exit_full">Mostra la barra</string>
+    <string name="loading_text">Caricamento...</string>
+    <string name="error_title">Connessione non riuscita</string>
+    <string name="error_text">Impossibile raggiungere il server del gateway.</string>
+    <string name="retry_label">Riprova</string>
 </resources>
