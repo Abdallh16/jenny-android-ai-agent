@@ -377,7 +377,15 @@ export class ChatController {
   }
 
   setupEventListeners() {
-    this.sendBtn.addEventListener('click', () => this.sendMessage());
+    this.sendBtn.addEventListener('click', () => {
+      this.sendMessage();
+      /* Come in casa (`home-app.js`): il fuoco torna nel campo, o la barra
+         spaziatrice preme il bottone che ha il fuoco e rimanda il messaggio. */
+      this.input.focus();
+    });
+    this.sendBtn.addEventListener('keydown', (e) => {
+      if (e.key === ' ') e.preventDefault();
+    });
     document.getElementById('btn-attach').addEventListener('click', () => {
       this.imageHandler.trigger();
     });
@@ -399,12 +407,8 @@ export class ChatController {
       this._updateActions();
     });
 
-    this.input.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' && !e.shiftKey) {
-        e.preventDefault();
-        this.sendMessage();
-      }
-    });
+    /* Invio = a capo, non invio del messaggio: manda solo il bottone
+       (`home-app.js` porta la stessa regola e la ragione). */
 
     // Sticky bottom stile WhatsApp: l'autoscroll segue lo stream solo se l'utente
     // è a fondo chat. Nessun guard sugli scroll programmatici: assegnano scrollTop

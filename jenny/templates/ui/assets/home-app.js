@@ -2782,17 +2782,29 @@ class HomeApp {
     this.send.addEventListener('click', () => {
       if (this._running && !this._hasDraft()) this._stop();
       else this._send();
+      /* Il fuoco torna nel campo. Su Android il tasto che ha il fuoco e' quello
+         che la barra spaziatrice preme: lasciandolo sul bottone, ogni spazio
+         dopo un invio **rimandava** il messaggio invece di scrivere uno spazio
+         (detto dall'utente l'08/12/2026: «مش كل مدوس على زرار المسافه يرسل»).
+         Con il fuoco nel campo, lo spazio e' uno spazio, e la tastiera resta
+         aperta come in ogni chat. */
+      this.input.focus();
     });
 
-    this.input.addEventListener('keydown', (e) => {
-      /* Il Titan ha una tastiera fisica: invio manda, shift-invio va a capo.
-         `isComposing` e' il metodo di input in mezzo a una composizione (accenti,
-         IME): quell'invio chiude la parola, non spedisce il messaggio. */
-      if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
-        e.preventDefault();
-        this._send();
-      }
+    /* E lo spazio non preme il bottone nemmeno se il fuoco ci finisce lo
+       stesso (Tab, o una tastiera fisica): `type="button"` toglie l'invio del
+       form, non l'attivazione da tastiera. */
+    this.send.addEventListener('keydown', (e) => {
+      if (e.key === ' ') e.preventDefault();
     });
+
+    /* L'invio **non** manda: scrive a capo. Detto dall'utente l'08/12/2026
+       («المقصود اللي بينزل على سطر تاني»), dopo che per due giri avevamo
+       letto la stessa frase come un problema di barra spaziatrice. Manda solo
+       il bottone qui accanto: un campo dove invio spedisce non lascia scrivere
+       un messaggio su due righe, e su un telefono il tasto invio e' quello che
+       il pollice trova per primo. Nessun handler: il capo lo mette il
+       `<textarea>`, e `_autosize` fa crescere il campo. */
 
     this.input.addEventListener('input', () => this._autosize());
     this._autosize();

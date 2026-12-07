@@ -374,6 +374,10 @@ object FloatingOverlayController {
     /** La taglia spinta dalla SPA, in px. */
     private const val PREF_SIZE = "mascot_px"
 
+    /** Il bordo scelto in Impostazioni, nella stessa forma dello
+     *  `data-jenny-side` della casa: `left` o `right`. */
+    private const val PREF_SIDE = "mascot_side"
+
     /** ...e i colori del tema, nella stessa forma: sei interi separati da
      *  virgola, nell'ordine di [Palette]. */
     private const val PREF_PALETTE = "palette"
@@ -626,6 +630,15 @@ object FloatingOverlayController {
      */
     private var mascotPx = 0
 
+    /** Il bordo su cui sta ferma la flottante: `true` = sinistro.
+     *
+     *  Fino all'08/12/2026 non c'era. La riga in Impostazioni spostava solo la
+     *  Jenny dentro la casa (`data-jenny-side` + CSS), e la flottante restava
+     *  sempre al bordo destro: l'utente la metteva a sinistra, guardava la
+     *  flottante, e rispondeva «ancora non va a sinistra» per due giri.
+     */
+    private var mascotOnLeft = false
+
     private var waitingForReply = false
 
     /** Il respiro in corso (bob o wobble), o `null` se sta ferma. */
@@ -857,6 +870,37 @@ object FloatingOverlayController {
         val parts = raw?.split(',')?.map { it.trim().toIntOrNull() } ?: return null
         if (parts.size != 6 || parts.any { it == null }) return null
         return Palette(parts[0]!!, parts[1]!!, parts[2]!!, parts[3]!!, parts[4]!!, parts[5]!!)
+    }
+
+    /**
+     * Il bordo scelto in Impostazioni, per la mascotte flottante.
+     *
+     * Stessa forma di [setMascotSize]: si può chiamare da qualunque thread e a
+     * finestra non montata, perché il valore si ricorda e vale al prossimo
+     * montaggio. Se la finestra c'è, si sposta subito — un'impostazione che
+     * vale «al prossimo avvio» è quella che l'utente segnala come rotta.
+     */
+    fun setMascotSide(side: String) {
+        val left = side == "left"
+        main.post {
+            if (left == mascotOnLeft) return@post
+            mascotOnLeft = left
+            appContext?.let { ctx ->
+                prefs(ctx).edit()
+                    .putString(PREF_SIDE, if (left) "left" else "right").apply()
+                mascotWinParams?.let { lp ->
+                    lp.x = parkX(ctx)
+                    mascotWin?.let { win ->
+                        try {
+                            windowManager?.updateViewLayout(win, lp)
+                        } catch (e: Exception) {
+                            Log.w(TAG, "Floating mascot: cannot move to the left border", e)
+                        }
+                    }
+                }
+                Log.i(TAG, "Mascot side set to ${if (left) "left" else "right"}")
+            }
+        }
     }
 
     /**
@@ -1846,16 +1890,13 @@ object FloatingOverlayController {
             setPadding(0, 0, dp(ctx, 8), 0)
             maxLines = 4
             setSingleLine(false)
-            imeOptions = EditorInfo.IME_ACTION_SEND
+            // Invio scrive a capo, non manda: manda solo la freccia qui accanto
+            // (08/12/2026, la stessa regola della casa, `home-app.js`).
+            // `IME_FLAG_NO_ENTER_ACTION` toglie il tasto «invia» dalla tastiera,
+            // che altrimenti promette l'invio e lo fa; senza azione d'invio, e
+            // con `setSingleLine(false)`, l'invio inserisce il capo.
+            imeOptions = EditorInfo.IME_ACTION_NONE or EditorInfo.IME_FLAG_NO_ENTER_ACTION
             isFocusableInTouchMode = true
-            setOnEditorActionListener { _, actionId, _ ->
-                if (actionId == EditorInfo.IME_ACTION_SEND) {
-                    send()
-                    true
-                } else {
-                    false
-                }
-            }
             // Chi sta scrivendo non è un utente assente: il timer di chiusura
             // si riarma a ogni carattere. Un collapse a metà frase è la peggior
             // cosa che questa finestra possa fare.
@@ -3119,7 +3160,11 @@ object FloatingOverlayController {
             return pillLeft + pillW - cap - (size * AXIS_RATIO).toInt()
         }
         val hidden = (size * DOCKED_OUT_RATIO).toInt()
-        return width - size + hidden
+        val right = width - size + hidden
+        // Lo stesso scarto dal bordo, dall'altra parte: -hidden. Specchiare qui
+        // e non nei due rami vuol dire che la bolla in chat si specchia con lei
+        // invece di avere una seconda formula da tenere allineata.
+        return if (mascotOnLeft) width - right - size else right
     }
 
     /**
@@ -3266,6 +3311,7 @@ object FloatingOverlayController {
     private fun loadStoredLook(ctx: Context) {
         val prefs = prefs(ctx)
         if (mascotPx <= 0) mascotPx = prefs.getInt(PREF_SIZE, 0)
+        mascotOnLeft = prefs.getString(PREF_SIDE, null) == "left"
         storedPalette(prefs.getString(PREF_PALETTE, null))?.let { palette = it }
         parseBubble(prefs.getString(PREF_BUBBLE, null))?.let { userBubble = it }
     }

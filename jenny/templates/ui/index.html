@@ -235,7 +235,10 @@
              campo e' il suo segnaposto, che `home-app.js` traduce; il margine
              a sinistra sta sul campo, cosi' un tocco li' ci scrive ancora. -->
         <div class="home-field">
-          <textarea class="home-input" id="home-input" rows="1" enterkeyhint="send" autocomplete="off"></textarea>
+          <textarea class="home-input" id="home-input" rows="1" enterkeyhint="enter" autocomplete="off"></textarea>
+          <!-- `enterkeyhint="enter"` e non `send`: il tasto invio scrive a capo e
+               manda solo il bottone qui accanto (detto dall'utente l'08/12/2026).
+               `_autosize` fa crescere il campo, quindi il capo si vede. -->
           <button class="home-attach" id="home-attach" type="button" aria-label="Allega">
             <i class="ti ti-paperclip" aria-hidden="true"></i>
           </button>

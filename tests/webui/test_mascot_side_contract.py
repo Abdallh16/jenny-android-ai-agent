@@ -269,3 +269,35 @@ for (const t of soft.drawn) {
   assert.doesNotMatch(t, /scale\\([^)]*\\).*rotate\\(/, t);
 }
 """)
+
+
+def test_the_floating_mascot_parks_on_the_chosen_side() -> None:
+    """La Jenny flottante segue lo stesso bordo della casa.
+
+    L'08/12/2026 l'utente l'ha detto per la terza volta: «لسه الماسكوت مش بيروح
+    شمال». La casa era gia' giusta — `data-jenny-side` sposta e specchia lo
+    sprite, misurato in Chrome (`left: -30px`, `scaleX(-1)` contro `left: 270px`
+    a destra) — ma la flottante non aveva **nessuna** nozione di bordo: il suo
+    parcheggio era `width - size + hidden`, sempre il destro, e l'impostazione
+    non le arrivava. Questo test tiene insieme i due pezzi che la fanno
+    arrivare: il ponte e il parcheggio specchiato.
+    """
+    from support.kotlin_source import ANDROID_SRC, read_source
+
+    controller = read_source(ANDROID_SRC / "FloatingOverlayController.kt")
+    # Il parcheggio si specchia, e in un posto solo (bolla in chat compresa).
+    assert "return if (mascotOnLeft) width - right - size else right" in controller
+    # Il bordo si ricorda: una finestra rimontata non torna a destra.
+    assert 'private const val PREF_SIDE = "mascot_side"' in controller
+    assert 'mascotOnLeft = prefs.getString(PREF_SIDE, null) == "left"' in controller
+    assert "fun setMascotSide(side: String)" in controller
+
+    activity = read_source(ANDROID_SRC / "MainActivity.kt")
+    assert '"setMascotSide" -> setMascotSide(a.getString(0))' in activity
+    assert "FloatingOverlayController.setMascotSide(side)" in activity
+
+    # E la SPA lo spinge: senza questa riga il ponte esiste e nessuno lo chiama.
+    mascot_js = (UI_ASSETS / "shared" / "mascot.js").read_text(encoding="utf-8")
+    assert "window.JennyNative?.setMascotSide?.(side)" in mascot_js
+    bridge_js = (UI_ASSETS / "shared" / "native-bridge.js").read_text(encoding="utf-8")
+    assert "'setMascotSide'," in bridge_js
