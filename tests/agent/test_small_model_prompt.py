@@ -95,6 +95,10 @@ async def test_a_notebook_system_prompt_stays_small(tmp_path) -> None:
         # Il tetto e' 26.000 e non 24.000 perche' la persona che ha chiesto
         # (calda, civetta, possessiva, in egiziano) e' testo, non codice: si
         # taglia il resto, non lei. Il margine resta stretto apposta.
-        assert len(_system_prompt(captured)) <= 26_000
+        # +400 l'08/12/2026: l'invito a lanciare un `researcher` ora arriva anche
+        # nell'orchestratore (prima la soglia era `has('web_search')`, che qui
+        # non c'e' mai): un paragrafo, non tre, e il tetto si sposta di quel
+        # tanto invece di tagliare l'istruzione che serviva.
+        assert len(_system_prompt(captured)) <= 26_400
     finally:
         paths_mod.set_workspace_dir(str(previous) if previous else "")

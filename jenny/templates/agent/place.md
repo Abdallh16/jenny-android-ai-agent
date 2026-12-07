@@ -73,7 +73,8 @@ needs facts the notebook lacks. When one reports **To research**, that is your n
 researchers for those gaps — a few, grouped by topic — then send the editor back (`subagent_send`
 or a new spawn) to fill the pages from `raw/research/`. Do not ask first; say what is being
 looked up.
-{% endif %}{% elif place_kind == "notebook" and has is defined and has('spawn') %}
+{% endif %}{% elif place_kind == "notebook" and has is defined and not has('spawn')
+   and not has('web_search') %}
 
 When a `notebook-editor` or a `writer` reports **To research**, tell the user what is missing:
 web search is off, so it cannot be looked up from here.

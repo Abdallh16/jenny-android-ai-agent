@@ -84,12 +84,23 @@ def test_without_spawn_the_invitation_names_nobody_it_cannot_reach() -> None:
     assert "spawn a `researcher`" not in prompt and "To research" not in prompt
 
 
-def test_without_the_web_the_gap_is_told_not_researched() -> None:
-    """Il ``researcher`` usa lo stesso interruttore di ``web_search``: spento quello,
-    lanciarlo fallirebbe, e il buco va detto all'utente."""
-    prompt = _project(spawn=True)
-    assert "spawn a `researcher`" not in prompt
-    assert "web search is off" in prompt
+def test_the_gap_is_told_when_nobody_can_research_it() -> None:
+    """Chi non puo' lanciare nessuno dice il buco invece di tacerlo.
+
+    Il ramo che lo dice e' quello **senza** ``spawn``: e' la chat di un
+    aiutante, che non puo' lanciare un ``researcher``. Non e' il caso
+    «spawn si', ``web_search`` no»: l'orchestratore non ha mai ``web_search`` in
+    questo scope e i suoi ``researcher`` si', quindi li' l'invito resta (item 6
+    del round kira10, 08/12/2026) — con la vecchia soglia il quaderno
+    dell'orchestratore finiva a dire che la ricerca era impossibile.
+    """
+    helper = _project()
+    assert "spawn a `researcher`" not in helper
+    assert "web search is off" in helper
+
+    orchestrator = _project(spawn=True)
+    assert "spawn a `researcher`" in orchestrator
+    assert "web search is off" not in orchestrator
 
 
 def test_the_announcement_of_a_to_research_report_does_not_say_only_be_brief() -> None:

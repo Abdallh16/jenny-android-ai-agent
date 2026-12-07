@@ -261,11 +261,17 @@ def test_the_prompt_names_the_real_state_not_the_switch() -> None:
     «l'impostazione e' chiusa» mentre l'interruttore era acceso)."""
     from jenny.utils.prompt_templates import render_template
 
+    # Gli stati sono quelli che il gate emette davvero (08/12/2026): la lista
+    # nominava `module_missing`, che nessun percorso produce, e taceva `ready`,
+    # `unknown` e `no_android` — cioè proprio lo stato in cui il gate non riesce
+    # a leggere niente. Un test che li insegue deve partire dalla stessa lista.
     for state, fragment in (
+        ("ready", "the browser tools are in this run"),
         ("no_bridge", "the phone's WebView failed to load"),
-        ("module_missing", "the browser code did not load"),
+        ("no_android", "the app is running without Android"),
         ("web_off", "the switch is off"),
         ("not_in_scope", "started without them"),
+        ("unknown", "the gate could not be read at all"),
     ):
         text = render_template(
             "agent/tool_contract.md",
@@ -278,6 +284,7 @@ def test_the_prompt_names_the_real_state_not_the_switch() -> None:
         assert f"state `{state}`" in text
         assert fragment in text
         assert "usually because web access is off" not in text
+        assert "module_missing" not in text
 
 
 def test_the_prompt_tells_her_a_missing_result_is_a_failure() -> None:
