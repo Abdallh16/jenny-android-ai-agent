@@ -213,3 +213,45 @@ class TestIntoAnAppsPhotos:
         assert out == "Error: no app called 'nope'"
         out = await _tool(tmp_path, handler).execute("https://x.example/a.png", app="../etc")
         assert out.startswith("Error: app must be the slug")
+
+
+class TestWhatActuallyArrived:
+    """Il contenuto decide, non l'indirizzo (08/12/2026)."""
+
+    async def test_a_data_url_saves_real_bytes(self, tmp_path):
+        tool = _tool(tmp_path, lambda r: httpx.Response(200))
+        out = await tool.execute(url="data:image/png;base64," + __import__("base64").b64encode(_PNG).decode())
+        assert out.startswith("Saved downloads/")
+        assert ".png" in out
+        saved = list((tmp_path / "downloads").iterdir())
+        assert len(saved) == 1 and saved[0].read_bytes() == _PNG
+
+    async def test_a_page_where_an_image_was_asked_for_is_an_error(self, tmp_path):
+        def handler(request):
+            return httpx.Response(200, headers={"content-type": "text/html; charset=utf-8"},
+                                  content=b"<!doctype html><html>login</html>")
+
+        tool = _tool(tmp_path, handler)
+        out = await tool.execute(url="https://example.test/photo.jpg")
+        assert out.startswith("Error:") and "web page" in out and "save_image" in out
+        assert not (tmp_path / "downloads").exists() or not list((tmp_path / "downloads").iterdir())
+
+    async def test_the_referer_is_sent(self, tmp_path):
+        seen = {}
+
+        def handler(request):
+            seen["referer"] = request.headers.get("referer")
+            return httpx.Response(200, headers={"content-type": "image/png"}, content=_PNG)
+
+        tool = _tool(tmp_path, handler)
+        await tool.execute(url="https://cdn.example.test/a.jpg", referer="https://example.test/page")
+        assert seen["referer"] == "https://example.test/page"
+
+    async def test_the_extension_comes_from_the_bytes(self, tmp_path):
+        """Un PNG servito come `.jpg` si salva `.png`: altrimenti nessuno lo apre."""
+        def handler(request):
+            return httpx.Response(200, headers={"content-type": "image/png"}, content=_PNG)
+
+        tool = _tool(tmp_path, handler)
+        out = await tool.execute(url="https://example.test/a.jpg")
+        assert out.startswith("Saved downloads/") and out.split()[1].endswith(".png")

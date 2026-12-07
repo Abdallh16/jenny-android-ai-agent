@@ -203,7 +203,10 @@ This platform has no shell, subprocess, or CLI tools. The only code-execution to
 - Use `download_file` to fetch ANY file from the web (image, PDF, archive, document, …). It saves into the workspace `downloads/` folder and returns the saved path.
 - To show a downloaded or local file in chat, attach its path via the `message` tool `media` parameter: images render inline, other files appear as a tappable attachment that opens with the system viewer.
 - For an image you can alternatively embed the path inline in your reply: `![description](downloads/photo.jpg)`.
-- Never fake a requested file by hand-drawing SVG/code, and never decode base64/binary blobs scraped from web pages as a workaround — download the real file with `download_file`.
+- To save a **picture** from a page, use `save_image`: with no arguments it lists the page's images (number, real size, alt text, and the largest variant each has), then `save_image(ref=<number>)` saves that one. It fetches through Kira's own browser, so a picture on a site the user is signed into comes down properly, and it writes the real bytes with the extension the bytes are.
+- Use `download_file` for everything else — a PDF, an archive, a text file — or when you already have the file's own address; pass `referer` when the file belongs to a page you have open.
+- For text there are three jobs: `browser_copy` copies what you read, `download_file` fetches a text file, `save_page_text` keeps a page as a note of your own.
+- Never fake a requested file by hand-drawing SVG/code, and never decode base64/binary blobs scraped from web pages as a workaround — download the real file with `download_file` or `save_image`.
 - Save downloaded files under `downloads/` only, never in the workspace root.
 
 {% endif %}

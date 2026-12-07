@@ -630,6 +630,53 @@
     };
   }
 
+  // ---------------------------------------------------------------- immagini
+
+  // Le immagini che la pagina mostra, con **la variante piu' grande** che il
+  // suo `srcset` offre. Serve a `save_image`: senza, il modello sa che c'e'
+  // un'immagine ma non che indirizzo ha, e su una pagina con `srcset`
+  // l'indirizzo "normale" e' la miniatura. Le icone e i pixel di tracciamento
+  // (sotto i 24 px) non sono immagini per chi guarda.
+  function absolute(u) {
+    try { return new URL(u, location.href).href; } catch (e) { return u || ''; }
+  }
+
+  function biggest(img) {
+    var best = absolute(img.currentSrc || img.src || '');
+    var bestW = img.naturalWidth || 0;
+    var set = img.getAttribute('srcset') || '';
+    if (!set) return best;
+    var parts = set.split(',');
+    for (var i = 0; i < parts.length; i++) {
+      var bits = parts[i].replace(/^\s+|\s+$/g, '').split(/\s+/);
+      var u = bits[0];
+      if (!u || u.indexOf('data:') === 0) continue;
+      var w = bits.length > 1 && bits[1].indexOf('w') > 0 ? parseInt(bits[1], 10) : 0;
+      if (w > bestW) { bestW = w; best = absolute(u); }
+    }
+    return best;
+  }
+
+  function images() {
+    var out = [];
+    var list = document.images || [];
+    for (var i = 0; i < list.length && out.length < 40; i++) {
+      var img = list[i];
+      var r = img.getBoundingClientRect();
+      if (r.width < 24 || r.height < 24) continue;
+      var url = biggest(img);
+      if (!url) continue;
+      out.push({
+        n: out.length + 1,
+        url: url,
+        w: Math.round(img.naturalWidth || r.width),
+        h: Math.round(img.naturalHeight || r.height),
+        alt: clean(img.alt || img.title || '').slice(0, 80),
+      });
+    }
+    return out;
+  }
+
   // ---------------------------------------------------------------- azioni
 
   function fire(el, type, init) {
@@ -917,6 +964,7 @@
     if (ARGS.op === 'read') return JSON.stringify(read(ARGS));
     if (ARGS.op === 'settle') return JSON.stringify(settle());
     if (ARGS.op === 'probe') return JSON.stringify(probe(ARGS));
+    if (ARGS.op === 'images') return JSON.stringify({ url: absolute(location.href), images: images() });
     return JSON.stringify({ error: 'unknown op: ' + ARGS.op });
   } catch (e) {
     return JSON.stringify({ error: 'the page script failed: ' + String(e && e.message ? e.message : e) });

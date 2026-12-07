@@ -945,6 +945,17 @@ class JennyBrowserBridge(context: Context, slot: Int, private val persistent: Bo
         return runAgent(args, timeoutSeconds, engine)
     }
 
+    /**
+     * Le immagini che la pagina mostra: indirizzo della variante piu' grande
+     * del `srcset`, misure vere, alt.
+     *
+     * Serve a `save_image`. Senza, chi guarda la pagina sa che c'e' una foto ma
+     * non che indirizzo ha — e su una pagina con `srcset` l'indirizzo normale e'
+     * la miniatura, che e' esattamente quello che l'utente non vuole.
+     */
+    fun images(timeoutSeconds: Long = DEFAULT_TIMEOUT_SECONDS, engine: String = ENGINE_V2): String =
+        runAgent("""{"op":"images","engine":${quote(engine)}}""", timeoutSeconds, engine)
+
     fun read(ref: String, maxChars: Int, timeoutSeconds: Long = DEFAULT_TIMEOUT_SECONDS): String {
         val args = """{"op":"read","ref":${quote(ref)},"maxChars":$maxChars}"""
         return runAgent(args, timeoutSeconds)

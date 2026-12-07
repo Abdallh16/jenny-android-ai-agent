@@ -27,6 +27,9 @@ class KiraFilesBridge(private val context: Context) {
 
     fun folder(): String = "Download/$FOLDER"
 
+    /** Le foto non stanno in Download: la galleria guarda `Pictures`. */
+    fun photosFolder(): String = "Pictures/$FOLDER"
+
     fun available(): String = if (Build.VERSION.SDK_INT >= 29) "on" else "off"
 
     /**
@@ -39,43 +42,65 @@ class KiraFilesBridge(private val context: Context) {
         if (!src.isFile) return "Error: no file at that path."
         val display = (name.ifBlank { src.name }).substringAfterLast('/')
         val mime = guessMime(display)
-        return if (Build.VERSION.SDK_INT >= 29) exportViaMediaStore(src, display, mime) else exportLegacy(src, display)
+        // Un'immagine in `Download/` e' un file che il gestore file trova e la
+        // **galleria no**: l'utente la cerca fra le foto, non la trova, e
+        // conclude che il salvataggio non e' riuscito (detto l'08/12/2026, ed e'
+        // la ragione per cui `save_image` esiste). Le foto vanno dove Android
+        // tiene le foto, che e' anche dove il media scan le indicizza.
+        val image = mime.startsWith("image/")
+        return if (Build.VERSION.SDK_INT >= 29) exportViaMediaStore(src, display, mime, image)
+        else exportLegacy(src, display, mime)
     }
 
     @RequiresApi(29)
-    private fun exportViaMediaStore(src: File, display: String, mime: String): String {
+    private fun exportViaMediaStore(src: File, display: String, mime: String, image: Boolean): String {
+        val collection = if (image) MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+        else MediaStore.Downloads.EXTERNAL_CONTENT_URI
+        val where = if (image) photosFolder() else folder()
+        val relative = if (image) "${Environment.DIRECTORY_PICTURES}/$FOLDER"
+        else "${Environment.DIRECTORY_DOWNLOADS}/$FOLDER"
         val values = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, display)
             put(MediaStore.MediaColumns.MIME_TYPE, mime)
-            put(MediaStore.MediaColumns.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/$FOLDER")
+            put(MediaStore.MediaColumns.RELATIVE_PATH, relative)
             put(MediaStore.MediaColumns.IS_PENDING, 1)
         }
         val resolver = context.contentResolver
         val inserted: Uri? = try {
-            resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+            resolver.insert(collection, values)
         } catch (e: Exception) {
             null
         }
-        val uri: Uri = inserted ?: return "Error: the phone refused a file in ${folder()}."
+        val uri: Uri = inserted ?: return "Error: the phone refused a file in $where."
         return try {
             resolver.openOutputStream(uri)?.use { out -> src.inputStream().use { it.copyTo(out) } }
                 ?: return "Error: could not write into ${folder()}."
             values.clear()
             values.put(MediaStore.MediaColumns.IS_PENDING, 0)
             resolver.update(uri, values, null, null)
-            "Saved to ${folder()}/$display (${src.length()} bytes). The user can open it in any file manager."
+            "Saved to $where/$display (${src.length()} bytes). The user can open it in any file manager."
         } catch (e: Exception) {
             try { resolver.delete(uri, null, null) } catch (_: Exception) { }
             "Error: could not write into ${folder()}: ${e.javaClass.simpleName}"
         }
     }
 
-    private fun exportLegacy(src: File, display: String): String {
+    private fun exportLegacy(src: File, display: String, mime: String): String {
         return try {
-            val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), FOLDER)
+            val base = if (mime.startsWith("image/")) Environment.DIRECTORY_PICTURES
+            else Environment.DIRECTORY_DOWNLOADS
+            val dir = File(Environment.getExternalStoragePublicDirectory(base), FOLDER)
             if (!dir.isDirectory && !dir.mkdirs()) return "Error: cannot create ${folder()} on this Android version."
             val target = File(dir, display)
             src.inputStream().use { i -> target.outputStream().use { o -> i.copyTo(o) } }
+            // Sotto Android 10 un file scritto cosi' non e' indicizzato: senza
+            // il media scan la galleria non lo vede, che e' lo stesso difetto.
+            try {
+                android.media.MediaScannerConnection.scanFile(
+                    context, arrayOf(target.absolutePath), arrayOf(mime), null,
+                )
+            } catch (_: Exception) {
+            }
             "Saved to ${folder()}/$display (${src.length()} bytes)."
         } catch (e: Exception) {
             "Error: this Android version needs a storage permission the app does not ask for (${e.javaClass.simpleName})."

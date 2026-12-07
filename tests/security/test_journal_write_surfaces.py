@@ -87,6 +87,9 @@ _NOT_JOURNALED: dict[str, str] = {
         "si annulla togliendolo. Un job nato in un passo di un piano resta dopo il ritorno"
     ),
     "agent/tools/app_update.py": "non è nello scope di un aiutante; installa un APK",
+    "agent/tools/image_save.py": (
+        "non scrive niente da sé: salva passando da download_file, che è già nel registro"
+    ),
     "agent/tools/spawn.py": (
         "non scrive file: sceglie lo scope su cui lavorerà l'aiutante, che ha il suo registro"
     ),
@@ -119,6 +122,9 @@ _NOT_JOURNALED: dict[str, str] = {
 # Per ogni voce di ``_NOT_JOURNALED``: il modulo dello strumento che lo
 # dichiara e il suo nome, o la ragione per cui non serve.
 _OUTSIDE_UNDO: dict[str, tuple[str, str] | str] = {
+    "agent/tools/image_save.py": (
+        "il file lo dichiara download_file, che è lui a scriverlo"
+    ),
     "agent/tools/cron.py": (
         "i promemoria non si dichiarano: il tool li annota con l'id nella riga del turno "
         "(``turn_work.note_job``), e il ritorno al turno li toglie"

@@ -151,6 +151,9 @@ _DETECTORS = {
 # cui il cancello non lo vede.
 _ASKS_FOR_ITSELF = {
     "agent/tools/download.py": "destinazione fissa: <installazione>/downloads/",
+    "agent/tools/image_save.py": (
+        "stessa destinazione di download_file, e per scrivere passa da lì: il cancello è quello"
+    ),
     "apps/storage.py": "app_dir viene dalla radice dell'installazione, non dal turno",
     "apps/executor.py": (
         "un'azione http che non e' GET cambia lo stato di un'app dell'utente fuori dai file "
@@ -418,6 +421,21 @@ def _context(tool: Any, session_key: str = "unified:default") -> None:
     tool.set_context(
         RequestContext(channel="websocket", chat_id="default", session_key=session_key)
     )
+
+
+async def _probe_image_save(root: Path, readonly: bool) -> str:
+    """``save_image``: si chiude in sola lettura come lo scaricatore che usa.
+
+    Una ``data:`` URL, quindi nessuna rete: quel che si misura è solo il
+    cancello, e che in sola lettura non nasca nemmeno ``downloads/``.
+    """
+    from jenny.agent.tools.image_save import SaveImageTool
+
+    with _turn(root, readonly):
+        out = await SaveImageTool(root).execute(url="data:image/png;base64,iVBORw0KGgo=")
+    if readonly:
+        assert not (root / "downloads").exists(), "in sola lettura non nasce nemmeno la cartella"
+    return out
 
 
 async def _probe_download(root: Path, readonly: bool) -> str:
@@ -704,6 +722,7 @@ async def _probe_home_files(root: Path, readonly: bool) -> str:
 
 _PROBES: dict[str, Probe] = {
     "agent/tools/download.py": _probe_download,
+    "agent/tools/image_save.py": _probe_image_save,
     "apps/storage.py": _probe_app_storage,
     "apps/executor.py": _probe_app_http,
     "agent/tools/cron.py": _probe_cron,

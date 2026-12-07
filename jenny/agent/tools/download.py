@@ -59,6 +59,37 @@ _CONTENT_DISPOSITION_NAME_RE = re.compile(
 )
 
 
+#: Le estensioni che dicono «questo e' un'immagine»: se il server risponde con
+#: una pagina, l'errore lo dice invece di salvare l'HTML sotto un nome .jpg.
+_IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".heic", ".avif", ".svg"}
+
+#: Un tipo che vuol dire «ti ho mandato la pagina, non il file».
+_PAGE_TYPES = {"text/html", "application/xhtml+xml"}
+
+
+def _decode_data_url(url: str) -> tuple[bytes, str] | str:
+    """``data:image/png;base64,…`` → i byte veri. Una stringa = il rifiuto."""
+    head, _, payload = url[5:].partition(",")
+    if not payload:
+        return "Error: that data: URL carries nothing"
+    parts = head.split(";")
+    mime = parts[0] or "application/octet-stream"
+    try:
+        if any(p.strip().lower() == "base64" for p in parts[1:]):
+            import base64
+
+            data = base64.b64decode(payload, validate=False)
+        else:
+            from urllib.parse import unquote_to_bytes
+
+            data = unquote_to_bytes(payload)
+    except Exception:
+        return "Error: that data: URL is not valid base64"
+    if len(data) > MAX_DOWNLOAD_BYTES:
+        return f"Error: file exceeds the {MAX_DOWNLOAD_BYTES // (1024 * 1024)} MB limit"
+    return data, mime
+
+
 def _filename_from_disposition(header: str | None) -> str | None:
     if not header:
         return None
@@ -92,21 +123,29 @@ def _unique_path(directory: Path, name: str) -> Path:
 
 
 async def _fetch_streaming(
-    client: httpx.AsyncClient, url: str
-) -> tuple[bytes, str, str | None]:
+    client: httpx.AsyncClient, url: str, referer: str = ""
+) -> tuple[bytes, str, str | None, str]:
     """Scarica ``url`` seguendo i redirect a mano, validando ogni hop (SSRF).
 
     Ritorna ``(data, final_url, content_disposition)``. Solleva ``ValueError``
     con un messaggio leggibile per ogni condizione di errore.
     """
+    headers = dict(_BROWSER_HEADERS)
+    # Il Referer e' quello che distingue «la pagina mi ha mandato» da «qualcuno
+    # chiede il file dal nulla»: senza, mezzo web risponde con un segnaposto (e
+    # i segnaposto sono spesso SVG, che poi finivano salvati come se fossero
+    # l'immagine). Arriva dal chiamante, che sa da che pagina viene.
+    if referer:
+        headers["Referer"] = referer
     async with open_validated_stream(
-        client, url, validate=validate_url_target, headers=_BROWSER_HEADERS,
+        client, url, validate=validate_url_target, headers=headers,
     ) as (resp, final_url):
         data = await read_capped(
             resp, MAX_DOWNLOAD_BYTES,
             f"file exceeds the {MAX_DOWNLOAD_BYTES // (1024 * 1024)} MB limit",
         )
-        return data, final_url, resp.headers.get("content-disposition")
+        content_type = (resp.headers.get("content-type") or "").split(";")[0].strip().lower()
+        return data, final_url, resp.headers.get("content-disposition"), content_type
 
 
 @tool_parameters(
@@ -115,6 +154,10 @@ async def _fetch_streaming(
         filename=StringSchema(
             "Optional filename for the saved file (extension included). "
             "Defaults to the server-provided or URL-derived name."
+        ),
+        referer=StringSchema(
+            "Optional: the page the file belongs to. Sent as the Referer header, which is what "
+            "makes many hosts answer with the real file instead of a placeholder."
         ),
         app=StringSchema(
             "Optional: a Jenny App's slug. Saves the image in that app's photos instead of "
@@ -163,7 +206,7 @@ class DownloadFileTool(Tool):
         return app_root / "data" / MEDIA_DIR
 
     async def execute(self, url: str, filename: str | None = None, app: str | None = None,
-                      **kwargs: Any) -> str:
+                      referer: str = "", **kwargs: Any) -> str:
         # Prima della rete, non dopo: scaricare 20 MB per poi rifiutare la
         # scrittura sarebbe traffico buttato. La destinazione di questo tool e'
         # fissa (``<installazione>/downloads/``) e non passa da
@@ -178,20 +221,34 @@ class DownloadFileTool(Tool):
             if isinstance(found, str):
                 return found
             media_dir = found
-        if not url.lower().startswith(("http://", "https://")):
+        # Una `data:` non passa dalla rete: i byte sono gia' nella stringa. Era
+        # il caso che finiva con un SVG scritto a mano «perche' non c'era altro».
+        decoded: tuple[bytes, str] | None = None
+        if url.lower().startswith("data:"):
+            parsed = _decode_data_url(url)
+            if isinstance(parsed, str):
+                return parsed
+            decoded = parsed
+        elif not url.lower().startswith(("http://", "https://")):
             return "Error: url must be http(s)"
 
-        owns_client = self._client is None
-        client = self._client or httpx.AsyncClient(timeout=TIMEOUT_S, follow_redirects=False)
-        try:
-            data, final_url, disposition = await _fetch_streaming(client, url)
-        except ValueError as e:
-            return f"Error: download failed: {e}"
-        except httpx.HTTPError as e:
-            return f"Error: download failed: {e}"
-        finally:
-            if owns_client:
-                await client.aclose()
+        if decoded is not None:
+            data, content_type = decoded
+            final_url, disposition = "", None
+        else:
+            owns_client = self._client is None
+            client = self._client or httpx.AsyncClient(timeout=TIMEOUT_S, follow_redirects=False)
+            try:
+                data, final_url, disposition, content_type = await _fetch_streaming(
+                    client, url, referer
+                )
+            except ValueError as e:
+                return f"Error: download failed: {e}"
+            except httpx.HTTPError as e:
+                return f"Error: download failed: {e}"
+            finally:
+                if owns_client:
+                    await client.aclose()
 
         if not data:
             return "Error: download failed: empty response body"
@@ -202,13 +259,31 @@ class DownloadFileTool(Tool):
             or _filename_from_url(final_url)
             or f"download-{uuid.uuid4().hex[:8]}"
         )
-        # Se manca l'estensione prova a derivarla dai magic byte (immagini)
-        # così l'embed markdown e il media serving riconoscono il tipo.
-        if not Path(name).suffix:
-            sniffed = detect_image_mime(data)
-            ext = mimetypes.guess_extension(sniffed) if sniffed else None
-            if ext:
+        # Che cosa e' arrivato davvero. Se il server ha risposto con una pagina
+        # dove si chiedeva un'immagine, il file non si salva: si dice qual e' il
+        # tool giusto. Prima finiva un HTML (o un segnaposto SVG) sotto il nome
+        # dell'immagine, e da li' in poi era un file rotto che sembrava buono.
+        sniffed = detect_image_mime(data)
+        looks_like_page = content_type in _PAGE_TYPES or data[:256].lstrip()[:15].lower().startswith(
+            (b"<!doctype html", b"<html")
+        )
+        if looks_like_page and (app or Path(name).suffix.lower() in _IMAGE_EXTS):
+            return (
+                "Error: the server sent a web page, not the file. That URL is the page, not the "
+                "image: use `save_image` with this page open (it lists the page's images and "
+                "fetches the real bytes), or pass the image's own address."
+            )
+        # L'estensione la decide il contenuto, non l'URL: un .jpg che contiene un
+        # PNG e' un file che nessuno apre.
+        if sniffed:
+            ext = mimetypes.guess_extension(sniffed) or ""
+            current = Path(name).suffix.lower()
+            if not current:
                 name += ext
+            elif current in _IMAGE_EXTS and ext and current != ext and not (
+                {current, ext} <= {".jpg", ".jpeg"}
+            ):
+                name = str(Path(name).with_suffix(ext))
 
         if media_dir is not None:
             return self._save_app_media(media_dir, str(app).strip(), name, data, url)

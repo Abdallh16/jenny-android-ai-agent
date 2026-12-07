@@ -88,6 +88,7 @@ TOOL_FAMILIES: dict[str, str] = {
             # La casa: spostare, copiare, cancellare, creare una cartella e
             # tenersi una pagina sono tutte cose che lasciano un segno.
             "file_move", "file_copy", "file_delete", "file_mkdir", "save_page_text",
+            "save_image",
         ),
         "write",
     ),

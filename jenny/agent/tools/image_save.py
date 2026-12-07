@@ -1,0 +1,200 @@
+"""Salvare un'immagine: la famiglia delle immagini.
+
+Perche' esiste, in una riga: l'unico scaricatore che c'era (``download_file``)
+prende un indirizzo e basta, e non sa niente della pagina aperta. Chi chiede
+«salvami questa foto» non ha un indirizzo da dare — la pagina ce l'ha, e su una
+pagina con ``srcset`` l'indirizzo normale e' la **miniatura**. Da li' il modello
+inventava: un SVG scritto a mano, o l'HTML della pagina salvato sotto un nome
+``.jpg`` (detto dall'utente l'08/12/2026).
+
+Questa e' l'altra meta' del mestiere:
+
+- senza argomenti **elenca** le immagini della pagina aperta (numero, misura
+  vera, alt, e l'indirizzo della variante piu' grande);
+- con ``ref`` (il numero) o ``url`` **salva** quella, con i byte veri e
+  l'estensione che i byte dicono.
+
+Il salvataggio non e' riscritto qui: passa da ``download_file``, quindi il
+registro del turno, la copia in Download/Kira, il rifiuto in sola lettura e il
+controllo «mi hai mandato una pagina, non un'immagine» sono gli stessi. Due
+strade per scrivere un file sono due modi di sbagliare.
+"""
+
+from __future__ import annotations
+
+import re
+import time
+from pathlib import Path
+from typing import Any
+
+from jenny.agent.tools.base import Tool, tool_parameters
+from jenny.agent.tools.schema import StringSchema, tool_parameters_schema
+from jenny.security.workspace_access import READONLY_TOOL_REFUSAL, current_turn_is_readonly
+
+
+def _slug(text: str, fallback: str = "image") -> str:
+    """Un nome leggibile: le parole dell'alt, non un hash."""
+    cleaned = re.sub(r"[^0-9A-Za-z\u0600-\u06FF]+", "-", (text or "").strip()).strip("-")
+    return (cleaned[:40] or fallback).lower()
+
+
+def _readable_name(alt: str, url: str) -> str:
+    """``alt`` (o il nome del file remoto) piu' la data e l'ora.
+
+    Senza estensione di proposito: la mette ``download_file`` da quel che i byte
+    sono davvero, che e' l'unico modo di non chiamare ``.jpg`` un PNG.
+    """
+    stem = _slug(alt or Path(url.split("?")[0]).stem)
+    return f"{stem}-{time.strftime('%Y-%m-%d-%H%M')}"
+
+
+@tool_parameters(
+    tool_parameters_schema(
+        url=StringSchema(
+            "The image's own address. Omit it (and ref) to list the images on the open page."
+        ),
+        ref=StringSchema(
+            "The number of an image from the list (1, 2, …). Saves that one from the open page."
+        ),
+        filename=StringSchema("Optional name for the saved file, without extension."),
+        app=StringSchema("Optional: a Jenny App's slug, to save it in that app's photos."),
+    )
+)
+class SaveImageTool(Tool):
+    """Elenca le immagini della pagina, o ne salva una con i byte veri."""
+
+    _scopes = {"core", "orchestrator", "subagent"}
+
+    name = "save_image"
+    description = (
+        "Save an image from the page that is open in Kira's browser, as the real file "
+        "(png, jpg, webp, gif, …) into the phone's Download/Kira folder. "
+        "Call it with no arguments to see the page's images: number, real size, alt text, and the "
+        "largest variant each one has. Then call it again with `ref` set to the number you want. "
+        "It fetches through Kira's own browser, so a picture on a site the user is signed into "
+        "comes down properly. If you already have the image's own address, pass `url` instead. "
+        "It refuses a web page: if what comes back is HTML, the address was the page, not the "
+        "picture."
+    )
+
+    def __init__(self, workspace: str | Path, android_context: Any = None,
+                 cfg: Any = None, owner: str = "main") -> None:
+        self._workspace = workspace
+        self._android = android_context
+        self._cfg = cfg
+        self._owner = owner
+
+    @classmethod
+    def create(cls, ctx: Any) -> Tool:
+        from jenny.agent.tools.browser import owner_for
+
+        return cls(
+            ctx.workspace,
+            getattr(ctx, "android_context", None),
+            getattr(getattr(ctx, "config", None), "android_web", None),
+            owner_for(ctx),
+        )
+
+    @classmethod
+    def enabled(cls, ctx: Any) -> bool:
+        return True
+
+    async def _page_images(self) -> dict[str, Any] | str:
+        """Le immagini della pagina aperta, o la frase che dice perche' no."""
+        from jenny.agent.tools.browser import _call
+
+        if self._android is None:
+            return (
+                "Error: no page is open — there is no browser here. Pass the image's own "
+                "address with `url`, or open the page first."
+            )
+        browser_cfg = getattr(self._cfg, "browser", None)
+        timeout = int(getattr(browser_cfg, "timeout", 30) or 30)
+        engine = str(getattr(browser_cfg, "engine", "v2") or "v2")
+        try:
+            out = await _call(
+                self._android, "images", timeout, engine,
+                timeout=timeout,
+                idle_s=int(getattr(browser_cfg, "idle_close_s", 0) or 0),
+                owner=self._owner,
+                max_sessions=int(getattr(browser_cfg, "max_sessions", 3) or 3),
+            )
+        except Exception as exc:  # noqa: BLE001 - il ponte puo' mancare o cadere
+            return f"Error: could not read the page: {exc}"
+        if isinstance(out, str):
+            return out
+        if not isinstance(out, dict):
+            return "Error: could not read the page."
+        if out.get("error"):
+            return f"Error: {out['error']}"
+        return out
+
+    async def execute(self, url: str = "", ref: str = "", filename: str = "",
+                      app: str = "", **kwargs: Any) -> str:
+        if current_turn_is_readonly():
+            return READONLY_TOOL_REFUSAL
+        address = str(url or "").strip(" \t\r\n`\"'")
+        page = ""
+
+        if not address:
+            listing = await self._page_images()
+            if isinstance(listing, str):
+                return listing
+            items = listing.get("images") or []
+            page = str(listing.get("url") or "")
+            if not str(ref or "").strip():
+                return self._render(items, page)
+            try:
+                number = int(str(ref).strip())
+            except ValueError:
+                return "Error: ref is the number of an image in the list (1, 2, …)."
+            if not 1 <= number <= len(items):
+                return (
+                    f"Error: there is no image {number} on this page: it lists {len(items)}."
+                )
+            address = str(items[number - 1].get("url") or "")
+            if not address:
+                return "Error: that image has no address I can fetch."
+            alt = str(items[number - 1].get("alt") or "")
+        else:
+            alt = ""
+
+        from jenny.agent.tools.download import DownloadFileTool
+
+        name = str(filename or "").strip() or _readable_name(alt, address)
+        if Path(name).suffix:
+            # Un'estensione scritta a mano e' un'ipotesi: la toglie, perche' la
+            # vera la dicono i byte.
+            name = str(Path(name).with_suffix(""))
+        out = await DownloadFileTool(workspace=self._workspace).execute(
+            url=address, filename=name, app=str(app or "").strip() or None, referer=page,
+        )
+        if out.startswith("Error"):
+            return out
+        if "image/" not in out:
+            # Non e' un'immagine: il file non resta come se lo fosse.
+            return (
+                "Error: that address is not an image. "
+                + out.split("Saved ", 1)[-1].split("). ", 1)[-1]
+            )
+        return out
+
+    def _render(self, items: list[dict[str, Any]], page: str) -> str:
+        if not items:
+            return (
+                "No images on this page that a person would see. If you expected one, the page "
+                "may still be loading, or the picture is drawn by the page (a canvas) and has no "
+                "address to fetch."
+            )
+        lines = [f"{len(items)} image(s) on {page or 'the open page'}:"]
+        for item in items:
+            size = f"{item.get('w', 0)}×{item.get('h', 0)}"
+            alt = str(item.get("alt") or "").strip()
+            lines.append(
+                f"{item.get('n')}. {size}" + (f" — {alt}" if alt else "") + f"\n   {item.get('url')}"
+            )
+        lines.append("Save one with save_image(ref=<number>).")
+        return "\n".join(lines)
+
+
+TOOLS = [SaveImageTool]
