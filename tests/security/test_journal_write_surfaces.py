@@ -69,6 +69,10 @@ _JOURNALED: dict[str, tuple[str, str]] = {
         "agent/tools/memory_entries.py", "journal_touch in _commit: una voce scritta nel turno si annulla",
     ),
     "agent/tools/ssh.py": ("agent/tools/ssh.py", "journal_touch sulla destinazione di down"),
+    "agent/tools/home_files.py": (
+        "agent/tools/home_files.py",
+        "_for_write → check_write, per move/copy/delete/mkdir/save_page_text",
+    ),
 }
 
 # Chi scrive e non passa dal registro, con la ragione: o non è raggiungibile da

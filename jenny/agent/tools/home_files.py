@@ -49,7 +49,9 @@ from jenny.agent.tools.schema import (
     tool_parameters_schema,
 )
 from jenny.config.paths import get_workspace_path
-from jenny.security.workspace_access import current_write_root
+from jenny.security.subagent_policy import check_write as check_subagent_write
+from jenny.security.workspace_access import current_turn_is_readonly, current_write_root
+from jenny.security.workspace_policy import ReadOnlyTurnError
 
 # Il cestino, e per quanto tiene. Il nome è in inglese come le altre cartelle
 # della casa (``downloads``, ``notes``, ``images``) e non è un tool: nessuno lo
@@ -203,6 +205,25 @@ def _refuse_if_protected(path: Path) -> None:
     reason = _protected(path)
     if reason:
         raise HomePathError(reason)
+
+
+def _for_write(target: Path, *, tree: bool = False) -> None:
+    """Il cancello di ogni scrittura della casa.
+
+    Gli stessi controlli da cui passa ``write_file`` (``_resolve_write`` di
+    ``filesystem.py``): un turno in sola lettura rifiuta **prima** di toccare il
+    disco, e chi lavora sotto un registro (un aiutante, il turno di un passo di
+    un piano) lascia qui il «prima» per l'annulla. Il 07/12/2026 questi cinque
+    tool scrivevano senza passare da nessuno dei due, ed era il buco che
+    ``tests/security`` ha trovato subito.
+
+    Si **solleva** invece di rispondere una frase, come fa il cancello dei tool
+    file: il rifiuto e' lo stesso, e chi chiama non deve poterlo dimenticare.
+    *tree* per chi sposta o toglie una cartella intera.
+    """
+    if current_turn_is_readonly():
+        raise ReadOnlyTurnError(f"refused write to {target}")
+    check_subagent_write(target, tree=tree)
 
 
 def _unique(target: Path) -> Path:
@@ -402,6 +423,8 @@ class FileMoveTool(_HomeTool):
                 f"Error: {_relative(target)} already exists. Move it somewhere else, or "
                 "delete the one that is there first (it goes to the trash)."
             )
+        _for_write(src, tree=src.is_dir())
+        _for_write(target, tree=src.is_dir())
         try:
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.move(str(src), str(target))
@@ -436,6 +459,7 @@ class FileCopyTool(_HomeTool):
         if target == src:
             return "Error: that is the same path: nothing to copy."
         target = _unique(target)
+        _for_write(target, tree=src.is_dir())
         try:
             target.parent.mkdir(parents=True, exist_ok=True)
             if src.is_dir():
@@ -476,6 +500,7 @@ class FileDeleteTool(_HomeTool):
                 f"Error: {_relative(target)} still has something in it. If you really mean it, "
                 "call again with recursive: true — it goes to the trash, not away."
             )
+        _for_write(target, tree=target.is_dir())
         trash = home_root() / TRASH_DIR
         day = trash / time.strftime("%Y-%m-%d")
         stamp = time.strftime("%H%M%S")
@@ -511,6 +536,7 @@ class FileMkdirTool(_HomeTool):
             return f"Error: {exc}"
         if target.exists():
             return f"{_relative(target)} already exists." if target.is_dir() else f"Error: {_relative(target)} is a file."
+        _for_write(target)
         try:
             target.mkdir(parents=True, exist_ok=True)
         except OSError as exc:
@@ -617,6 +643,7 @@ class SavePageTextTool(_HomeTool):
             target = _resolve(path) if path else _default_note_path(address)
         except HomePathError as exc:
             return f"Error: {exc}"
+        _for_write(target)
         try:
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text(text, encoding="utf-8")

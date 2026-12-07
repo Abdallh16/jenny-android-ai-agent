@@ -1,12 +1,15 @@
 package com.flagdizero.jenny
 
+import android.Manifest
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.Settings
 import android.util.Log
+import androidx.core.content.ContextCompat
 import java.io.File
 import org.json.JSONObject
 
@@ -25,30 +28,55 @@ import org.json.JSONObject
  * permesso concesso e poi revocato dalle impostazioni di sistema spegne il
  * confine da solo, senza che questa app debba accorgersene.
  *
- * **Da Android 11 in su.** Sotto non esiste `MANAGE_EXTERNAL_STORAGE`, e con
- * `targetSdk 36` nemmeno `requestLegacyExternalStorage` (vale solo a targetSdk
- * 29): su Android 10 la strada per i file fuori dalla casa e' il selettore di
- * sistema (SAF), non un permesso. Qui lo si dice invece di fingere un
- * interruttore che non puo' accendersi.
+ * **Due meccanismi, un interruttore (07/12/2026).** Da Android 11 il permesso
+ * largo e' `MANAGE_EXTERNAL_STORAGE`, e si concede da una schermata di sistema
+ * (`ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION`). Su Android 10 e sotto
+ * quella schermata non esiste: li' il confine si apre con i permessi runtime
+ * READ/WRITE_EXTERNAL_STORAGE, che con `requestLegacyExternalStorage="true"`
+ * nel manifest (onorato su Android 10 anche con targetSdk alto) danno davvero
+ * accesso largo. La riga in Impostazioni e' una sola; a cambiare e' cosa chiede
+ * `setAllFiles`, e `mechanism()` dice alla casa quale dei due sta guardando,
+ * cosi' il testo sotto l'interruttore e' quello vero per quel telefono.
  */
 class HomeFilesBridge(private val context: Context) {
 
     /** La casa, in chiaro: la legge Python per i suoi messaggi. */
     fun homePath(): String = File(context.filesDir, "workspace").absolutePath
 
-    /** `"on"` se questo Android sa chiedere tutti i file, `"off"` se no. */
-    fun available(): String = if (Build.VERSION.SDK_INT >= 30) "on" else "off"
+    /** `"on"` se questo Android sa dare tutti i file, `"off"` se no. */
+    fun available(): String = if (Build.VERSION.SDK_INT >= 23) "on" else "off"
+
+    /** Come si apre il confine qui: la schermata «tutti i file» o il permesso
+     *  di storage. La casa lo mostra sotto l'interruttore invece di spiegare
+     *  una strada che su questo telefono non c'e'. */
+    fun mechanism(): String = when {
+        Build.VERSION.SDK_INT >= 30 -> "manage_external_storage"
+        Build.VERSION.SDK_INT >= 23 -> "storage_permission"
+        else -> "none"
+    }
+
+    /** Il permesso di storage concesso? Solo sotto Android 11 conta. */
+    private fun hasStoragePermission(): Boolean =
+        ContextCompat.checkSelfPermission(
+            context, Manifest.permission.READ_EXTERNAL_STORAGE
+        ) == PackageManager.PERMISSION_GRANTED &&
+            ContextCompat.checkSelfPermission(
+                context, Manifest.permission.WRITE_EXTERNAL_STORAGE
+            ) == PackageManager.PERMISSION_GRANTED
 
     /** Il confine e' aperto **adesso**? Permesso di sistema e scelta dell'utente. */
     fun allFiles(): Boolean {
-        if (Build.VERSION.SDK_INT < 30) return false
-        val allowed = try {
-            Environment.isExternalStorageManager()
-        } catch (e: Exception) {
-            Log.w(TAG, "could not read the all-files permission", e)
-            false
+        if (!prefs().getBoolean(KEY_ALL_FILES, false)) return false
+        return if (Build.VERSION.SDK_INT >= 30) {
+            try {
+                Environment.isExternalStorageManager()
+            } catch (e: Exception) {
+                Log.w(TAG, "could not read the all-files permission", e)
+                false
+            }
+        } else {
+            hasStoragePermission()
         }
-        return allowed && prefs().getBoolean(KEY_ALL_FILES, false)
     }
 
     /**
@@ -59,8 +87,16 @@ class HomeFilesBridge(private val context: Context) {
     fun setAllFiles(enabled: Boolean): String {
         prefs().edit().putBoolean(KEY_ALL_FILES, enabled).apply()
         if (!enabled) return state()
+        if (Build.VERSION.SDK_INT < 30) {
+            // Android 10 e sotto: il dialog dei permessi lo mostra solo
+            // un'Activity, quindi la richiesta la fa `MainActivity` (che
+            // registra il launcher). Se nessuna Activity e' viva la preferenza
+            // resta scritta e il confine si apre al primo giro buono.
+            if (!hasStoragePermission()) MainActivity.storagePermissionRequest?.invoke()
+            return state()
+        }
         val allowed = try {
-            Build.VERSION.SDK_INT >= 30 && Environment.isExternalStorageManager()
+            Environment.isExternalStorageManager()
         } catch (e: Exception) {
             false
         }
@@ -87,6 +123,7 @@ class HomeFilesBridge(private val context: Context) {
         .put("available", available() == "on")
         .put("enabled", allFiles())
         .put("asked", prefs().getBoolean(KEY_ALL_FILES, false))
+        .put("mechanism", mechanism())
         .toString()
 
     private fun prefs() = context.getSharedPreferences("kira_home", Context.MODE_PRIVATE)

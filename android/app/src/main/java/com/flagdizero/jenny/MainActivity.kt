@@ -68,6 +68,11 @@ class MainActivity : AppCompatActivity() {
 
     companion object {
         private const val TAG = "Jenny"
+        // Chi sa mostrare il dialog del permesso di storage. Lo registra questa
+        // Activity (v. `storagePermissionLauncher`): `HomeFilesBridge` non ha
+        // un'Activity, e su Android 10 il confine largo si apre solo da li'.
+        @Volatile
+        var storagePermissionRequest: (() -> Unit)? = null
         // Chi apre per primo un posto toccato in chat ([NativeCommands.openMap]).
         private const val GOOGLE_MAPS_PACKAGE = "com.google.android.apps.maps"
         private const val GATEWAY_HOST = "127.0.0.1"
@@ -507,6 +512,36 @@ class MainActivity : AppCompatActivity() {
         locationPermissionLauncher.launch(
             arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
         )
+    }
+
+    // ── Il permesso di storage (Android 10 e sotto) ───────────────────────
+    //
+    // Da Android 11 i file si aprono con MANAGE_EXTERNAL_STORAGE, che ha la sua
+    // schermata (HomeFilesBridge). Su Android 10 quella schermata non esiste e
+    // il permesso largo e' READ/WRITE_EXTERNAL_STORAGE: un permesso runtime,
+    // che solo un'Activity puo' chiedere. La riga in Impostazioni accende la
+    // preferenza e arriva qui; il dialog lo mostra questo launcher.
+    //
+    // Il risultato non si legge qui: lo stato vero lo dice il bridge la volta
+    // dopo (`hasStoragePermission`), e la casa ridisegna la riga sull'evento.
+    private val storagePermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { _ ->
+            webView?.evaluateJavascript(
+                "window.dispatchEvent(new Event('jenny-home-files'))", null
+            )
+        }
+
+    private fun launchStorageRequest() {
+        storagePermissionLauncher.launch(
+            arrayOf(
+                Manifest.permission.READ_EXTERNAL_STORAGE,
+                Manifest.permission.WRITE_EXTERNAL_STORAGE,
+            )
+        )
+    }
+
+    init {
+        storagePermissionRequest = { launchStorageRequest() }
     }
 
     /** La scheda di Jenny nelle impostazioni di Android: dove si concede un

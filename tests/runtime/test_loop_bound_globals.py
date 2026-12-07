@@ -67,6 +67,7 @@ ALLOWED: dict[str, str] = {
     "jenny/runtime/power.py:_BRIDGE.lock": "reset_power_state",
     "jenny/runtime/chrome.py:_BRIDGE.lock": "reset_chrome_state",
     "jenny/runtime/visible_files.py:_BRIDGE.lock": "reset_visible_files_state",
+    "jenny/runtime/home_folder.py:_BRIDGE.lock": "reset_home_folder_state",
     "jenny/runtime/power.py:_STATE_LOCK": "reset_power_state",
     "jenny/runtime/power.py:_MOTION.lock": "reset_power_state",
     "jenny/runtime/power.py:_WAKE_LOOP": "reset_power_state",

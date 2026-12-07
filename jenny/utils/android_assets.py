@@ -112,6 +112,12 @@ _RETIRED_TEMPLATE_DIGESTS: dict[str, dict[str, str]] = {
         # La SOUL di Kira prima che fosse *sua* (07/12/2026): calda ma generica,
         # senza l'egiziano esplicito e senza la riga che le vieta di ripetersi.
         "b6a2d59d356e67d7b69eeda2f575224aa45eb94abb81dfd8fa01a34bfd736642": "v2.1.0-kira3 to v2.1.0-kira5",
+        # La SOUL calda ma lunga di kira6: le stesse quattro cose (egiziano,
+        # calore, possessivita' giocosa, mai due volte la stessa frase) scritte
+        # in meno righe, perche' il prompt di sistema fisso ha un tetto
+        # (tests/agent/test_small_model_prompt.py) e questa era l'unica parte
+        # cresciuta. La prosa e' la stessa; il conto e' sceso.
+        "52e5d7188533efcffe4af3942300617812732e893bb1447b32b0fce2f80d2dac": "v2.1.0-kira6",
     },
     # "# User Profile" con i tre blocchi di caselle, "(your name)" e le sezioni
     # fra parentesi, e — dalla riscrittura dopo — lo scaffold di prosa senza

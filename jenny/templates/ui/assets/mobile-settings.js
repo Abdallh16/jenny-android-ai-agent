@@ -390,7 +390,7 @@ export class SettingsController {
       system: () => this._group('system', i18n.t('settings.system'), this._renderSystem(d)),
       // Mani
       webSearch: () => this._group('webSearch', i18n.t('settings.webSearch'), this._renderWebSearch(d)),
-      mascot: () => this._group('mascot', i18n.t('settings.mascot.title'), this._renderMascot()),
+      mascot: () => this._group('mascot', i18n.t('settings.mascot.title'), this._renderMascotSide()),
       behaviour: () => this._group('behaviour', i18n.t('settings.behaviour.title'), this._renderBehaviour()),
       activity: () => this._group('activity', i18n.t('settings.activity.title'), this._renderActivity()),
       browser: () => this._group('browser', i18n.t('settings.browser.title'), this._renderBrowser()),
@@ -1608,9 +1608,23 @@ export class SettingsController {
       return;
     }
     box.checked = Boolean(res.enabled);
+    /* Il testo sotto l'interruttore dice la strada di **questo** telefono: da
+       Android 11 la schermata «tutti i file», su Android 10 il permesso di
+       storage. Dire «serve Android 11» a chi ha Android 10 era il difetto del
+       07/12/2026 (l'utente l'ha preso subito). */
+    const mechanism = res.mechanism || '';
     if (hint) hint.textContent = res.enabled
       ? i18n.t('settings.files.allFilesOn')
-      : i18n.t('settings.files.allFilesHint');
+      : i18n.t(mechanism === 'storage_permission'
+        ? 'settings.files.allFilesHint10'
+        : 'settings.files.allFilesHint');
+    if (!this._onHomeFiles) {
+      /* Il permesso si concede fuori dalla WebView: al ritorno la riga si
+         ridisegna, come quella della posizione. */
+      this._onHomeFiles = () => { this._loadHomeSwitch(); };
+      window.addEventListener('jenny-home-files', this._onHomeFiles);
+      document.addEventListener('visibilitychange', this._onHomeFiles);
+    }
     if (!box.dataset.wired) {
       box.dataset.wired = '1';
       box.addEventListener('change', async () => {
@@ -1632,7 +1646,7 @@ export class SettingsController {
      azioni dell'ultima bolla (Copia), che ora ha comunque la sua fascia
      riservata in fondo alla chat. La scelta e' del telefono, non del server:
      vive in `localStorage` (shared/mascot.js), come la taglia. */
-  _renderMascot() {
+  _renderMascotSide() {
     const side = mascotSide();
     const btn = (value, label) => `<button type="button" class="settings-seg-btn${
       side === value ? ' is-on' : ''}" data-mascot-side="${value}">${label}</button>`;

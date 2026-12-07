@@ -1020,10 +1020,9 @@ class ContextBuilder:
             behaviour = ""
         if behaviour:
             parts.append(
-                "## BEHAVIOUR.md — written by the user, about how you should behave\n\n"
-                "He wrote these himself, one line at a time. They are his, not yours to "
-                "edit, and where they disagree with SOUL.md they win. The date is when he "
-                "wrote it.\n\n" + behaviour
+                "## BEHAVIOUR.md — his own words on how I behave\n\n"
+                "Written by him, line by line. His, not mine to edit; where it disagrees "
+                "with SOUL.md it wins. The date is when he wrote it.\n\n" + behaviour
             )
 
         return "\n\n".join(parts) if parts else ""

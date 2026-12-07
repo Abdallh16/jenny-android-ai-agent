@@ -73,6 +73,8 @@ TOOL_FAMILIES: dict[str, str] = {
             "ssh_hosts", "get_recent_logs", "notebook", "screen", "phone_snapshot",
             # Guarda l'elenco dei propri strumenti: legge, non tocca niente.
             "my_tools",
+            # La sua casa: l'albero e la scheda di un file la guardano soltanto.
+            "workspace_tree", "file_info",
         ),
         "read",
     ),
@@ -83,6 +85,9 @@ TOOL_FAMILIES: dict[str, str] = {
         (
             "write_file", "edit_file", "apply_patch", "journal_append", "note", "page",
             "board", "app", "save_to_phone_folder",
+            # La casa: spostare, copiare, cancellare, creare una cartella e
+            # tenersi una pagina sono tutte cose che lasciano un segno.
+            "file_move", "file_copy", "file_delete", "file_mkdir", "save_page_text",
         ),
         "write",
     ),

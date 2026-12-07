@@ -56,8 +56,8 @@ android {
         // uno di quelli e' installato. Pubblicare a 12 avrebbe significato non
         // poter provare l'aggiornamento proprio sul dispositivo che lo riceve:
         // l'updater pretende un codice STRETTAMENTE maggiore di quello installato.
-        versionCode = 26
-        versionName = "2.1.0-kira6"
+        versionCode = 27
+        versionName = "2.1.0-kira7"
 
         ndk {
             abiFilters += listOf("armeabi-v7a")

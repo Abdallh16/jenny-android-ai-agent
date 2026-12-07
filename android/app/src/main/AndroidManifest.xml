@@ -120,9 +120,26 @@
          l'unico punto d'ingresso che gira a OGNI creazione del processo,
          comprese quelle in cui il sistema ci ha svegliati solo per consegnare
          una broadcast. -->
+    <!-- Android 10 e sotto: qui il confine largo si apre col permesso di
+         sistema, che e' un permesso *runtime* — chiesto dalla riga in
+         Impostazioni, mai all'avvio. `maxSdkVersion="29"` perche' da Android 11
+         READ/WRITE_EXTERNAL_STORAGE non danno piu' niente: li' la strada e'
+         MANAGE_EXTERNAL_STORAGE (v. HomeFilesBridge). -->
+    <uses-permission
+        android:name="android.permission.READ_EXTERNAL_STORAGE"
+        android:maxSdkVersion="29" />
+    <uses-permission
+        android:name="android.permission.WRITE_EXTERNAL_STORAGE"
+        android:maxSdkVersion="29" />
+
     <application
         android:name=".JennyApplication"
         android:allowBackup="true"
+        <!-- Android 10 onora questo flag anche con targetSdk 36: senza,
+             il permesso di storage non da' accesso largo e la riga in
+             Impostazioni mentirebbe. Da Android 11 e' ignorato, e li'
+             il confine si apre con MANAGE_EXTERNAL_STORAGE. -->
+        android:requestLegacyExternalStorage="true"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"
         android:icon="@mipmap/ic_launcher"

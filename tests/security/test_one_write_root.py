@@ -429,6 +429,27 @@ async def _root_chrome(env: Env) -> Path:
     return created[0].parents[1]
 
 
+async def _root_home_files(env: Env) -> Path:
+    """``file_mkdir``: la casa scrive sotto il progetto legato, non nella radice."""
+    from jenny.agent.tools.context import reset_request_context
+    from jenny.agent.tools.home_files import FileMkdirTool
+    from jenny.config import paths as paths_mod
+    from jenny.runtime.context import get_runtime_context
+
+    previous = get_runtime_context().workspace_dir
+    paths_mod.set_workspace_dir(str(env.ws))
+    token = _bind_project_chat(env)
+    try:
+        out = await FileMkdirTool().execute(path="sonda-casa")
+    finally:
+        reset_request_context(token)
+        paths_mod.set_workspace_dir(str(previous) if previous else "")
+    assert "Created" in out, out
+    created = list(env.tmp.rglob("sonda-casa"))
+    assert len(created) == 1, f"una sola cartella attesa, trovate {created}"
+    return created[0].parent
+
+
 _SURFACES: dict[str, tuple[str, Callable[[Env], Awaitable[Path]]]] = {
     "filesystem (write_file/edit_file/apply_patch)": ("filesystem.py", _root_filesystem),
     "python_exec builtins (write_file/append_file)": (
@@ -446,6 +467,7 @@ _SURFACES: dict[str, tuple[str, Callable[[Env], Awaitable[Path]]]] = {
     "board (l'editore dei quaderni)": ("board.py", _root_board_tool),
     "notebook (remove_pages)": ("notebook.py", _root_notebook_tool),
     "chrome_read_page (salvataggio)": ("chrome.py", _root_chrome),
+    "home (file_mkdir)": ("home_files.py", _root_home_files),
 }
 
 

@@ -749,9 +749,10 @@
     },
     "files": {
       "allFiles": "Let Kira use all the phone's files",
-      "allFilesHint": "Off. Kira works inside her own folder, plus whatever you pick for her with the phone's file picker. Everything else is closed to her.",
+      "allFilesHint": "Off. Kira works inside her own folder, plus whatever you pick for her with the phone's file picker. Turning it on opens every file on the phone to every tool she has, including any tool she writes later.",
+      "allFilesHint10": "Off. Kira works inside her own folder, plus whatever you pick for her. Turning it on asks Android for the storage permission, and after that every tool she has, including any tool she writes later, can read and write every file on the phone.",
       "allFilesOn": "On: every tool she has — including any tool she writes later — can read and write every file on the phone. Turn it off as soon as you are done.",
-      "allFilesUnavailable": "This needs Android 11 or newer. On this phone Kira reaches your files only when you pick them for her."
+      "allFilesUnavailable": "This phone cannot give Kira all of its files."
     }
   },
   "common": {

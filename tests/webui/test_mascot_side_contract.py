@@ -1,16 +1,30 @@
-"""Jenny sta sempre a destra, e dopo un lancio ci torna.
+"""Il lato di Jenny: uno stato solo, e a sinistra si specchia.
 
-Fino al 24/09/2026 il lato era il ricordo di dove l'avevi lasciata: caduta nella
-metà sinistra, si riagganciava a sinistra, e lì testo, fumetti e riga di lavoro le
-si allineavano male. Adesso il bordo
-è uno solo. Qui si tiene fermo:
+**Fino al 24/09/2026** il lato era il ricordo di dove l'avevi lasciata: caduta
+nella metà sinistra, si riagganciava a sinistra, e lì testo, fumetti e riga di
+lavoro le si allineavano male. La soluzione di allora fu togliere lo stato: un
+bordo solo, il destro, e un test che lo teneva fermo (niente getter, niente
+chiave in ``localStorage``, niente regole ``.side-left``).
 
-- che il lato non esista più come stato: niente getter, niente chiave in
-  ``localStorage``, niente regole ``.side-left``, niente stringhe;
-- che il volo, lasciata dovunque, **arrivi a piedi** al dock destro invece di
-  teletrasportarsi alla scadenza — la camminata adesso può essere lo schermo
-  intero, e la scadenza fissa di 6 s non la copre su uno schermo largo;
-- che il gesto apri/chiudi abbia un verso solo: verso l'interno apre.
+**Dal 07/12/2026** l'utente ha chiesto di poterla spostare a sinistra, con una
+riga in Impostazioni e il destro come default. Il lato quindi **torna** a essere
+uno stato, e questo file dice le tre cose che lo tengono onesto, cioè le
+condizioni alle quali il difetto di settembre non torna:
+
+- lo stato vive in **un posto solo** (``shared/mascot.js``, chiave
+  ``jenny-mascot-side``, default ``right``), e nessun altro file legge quella
+  chiave: due copie divergono;
+- a sinistra il bordo è lo **specchio** del destro — ``data-jenny-side="left"``
+  su ``<html>``, stesso ancoraggio in negativo, ``scaleX(-1)`` — invece di
+  riallineare testo, fumetti e riga delle azioni: è il riallineamento che
+  settembre aveva pagato;
+- la riga delle azioni ha la sua fascia riservata in fondo alla chat
+  (``--jenny-art-h``), così lei non ci finisce sopra da nessuno dei due lati.
+
+Il resto del file è quello di prima: che il volo, lasciata dovunque, **arrivi a
+piedi** al dock invece di teletrasportarsi alla scadenza — la camminata può
+essere lo schermo intero — e che il gesto apri/chiuda abbia un verso solo:
+verso l'interno apre.
 
 La fisica si importa **davvero** in node, con un finto elemento e un orologio
 manuale al posto di ``requestAnimationFrame``: è l'unico modo di vedere dove
@@ -37,29 +51,48 @@ def _mascot_js() -> str:
     return MASCOT_JS.read_text("utf-8")
 
 
-def test_the_side_is_no_longer_a_state() -> None:
+def test_the_side_lives_in_one_place() -> None:
+    """Uno stato, una chiave, un default: nessun altro file legge la chiave."""
     source = _mascot_js()
-    assert "export function mascotSide" not in source
-    assert "export function setMascotSide" not in source
-
-
-def test_no_left_side_rules_or_hooks_remain() -> None:
-    offenders = []
+    assert "export function mascotSide" in source
+    assert "export function setMascotSide" in source
+    assert "jenny-mascot-side" in source
+    assert "return s === 'left' || s === 'right' ? s : 'right'" in source, (
+        "il default deve restare 'right': una macchina senza scelta non si sveglia a sinistra"
+    )
+    # `bootstrap.js` è l'unica seconda lettura ammessa, e non è una seconda
+    # verità: gira prima del primo fotogramma, quando i moduli non sono ancora
+    # importati, e scrive lo **stesso** attributo che scrive `applyMascotSide` —
+    # senza, lei comparirebbe a destra e salterebbe a sinistra. Il controllo qui
+    # sotto la tiene a quella forma: se un giorno legge la chiave per altro, cade.
+    allowed = {MASCOT_JS.name, "bootstrap.js"}
+    holders = []
     for path in sorted(UI.rglob("*")):
         if path.suffix not in {".js", ".css", ".html", ".json"} or "vendor" in path.parts:
             continue
-        text = path.read_text(encoding="utf-8", errors="replace")
-        if path.name == "mascot.js":
-            # L'elenco delle chiavi ritirate le nomina per cancellarle: e'
-            # l'opposto di un gancio, e il suo commento dice da dove vengono.
-            text = re.sub(r"/\* Chiavi di preferenze ritirate.*?\];", "", text, flags=re.S)
-        for needle in (
-            "side-left", "onSideChange", "mascotSide", "_setSide", "mascotte-side",
-            "mascotte-dock-side", "data-mascot-side",
-        ):
-            if needle in text:
-                offenders.append(f"{path.name}: {needle}")
-    assert not offenders, offenders
+        if path.name in allowed:
+            continue
+        if "jenny-mascot-side" in path.read_text(encoding="utf-8", errors="replace"):
+            holders.append(path.name)
+    assert holders == [], f"la chiave del lato è letta anche da {holders}"
+    bootstrap = (UI_ASSETS / "bootstrap.js").read_text(encoding="utf-8")
+    assert "'data-jenny-side'" in bootstrap and "jenny-mascot-side" in bootstrap, (
+        "l'anti-flash del lato non c'è più: la mascotte salterebbe da un bordo all'altro"
+    )
+
+
+def test_the_left_side_is_the_mirror_of_the_right_one() -> None:
+    """A sinistra si specchia; il testo non si riallinea (è quel che settembre
+    aveva pagato) e la riga delle azioni tiene la sua fascia."""
+    css = (UI_ASSETS / "mobile-style.css").read_text(encoding="utf-8")
+    assert ':root[data-jenny-side="left"] .jenny-duo' in css
+    assert "scaleX(-1)" in css, "al bordo sinistro deve guardare dentro, non fuori"
+    assert "padding-bottom: calc(14px + var(--jenny-size) * var(--jenny-art-h))" in css, (
+        "senza la fascia, la riga delle azioni finisce sotto di lei"
+    )
+    settings = (UI_ASSETS / "mobile-settings.js").read_text(encoding="utf-8")
+    assert "data-mascot-side" in settings, "la riga in Impostazioni non c'è più"
+    assert "mascotSide" in settings
 
 
 def test_the_floating_mascot_has_one_edge_too() -> None:

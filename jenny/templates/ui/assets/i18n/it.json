@@ -749,9 +749,10 @@
     },
     "files": {
       "allFiles": "Lascia che Kira usi tutti i file del telefono",
-      "allFilesHint": "Spento. Kira lavora dentro la sua cartella, più quello che scegli tu con il selettore del telefono. Il resto le è chiuso.",
+      "allFilesHint": "Spento. Kira lavora dentro la sua cartella, più quello che scegli tu con il selettore del telefono. Accendendolo, ogni file del telefono si apre a ogni suo strumento, compresi quelli che scriverà dopo.",
+      "allFilesHint10": "Spento. Kira lavora dentro la sua cartella, più quello che scegli tu. Accendendolo Android chiede il permesso di storage, e da lì ogni suo strumento, compresi quelli che scriverà dopo, può leggere e scrivere ogni file del telefono.",
       "allFilesOn": "Acceso: ogni suo strumento — compresi quelli che scriverà dopo — può leggere e scrivere ogni file del telefono. Spegnilo appena hai finito.",
-      "allFilesUnavailable": "Serve Android 11 o successivo. Su questo telefono Kira arriva ai tuoi file solo quando li scegli tu."
+      "allFilesUnavailable": "Questo telefono non può dare a Kira tutti i suoi file."
     }
   },
   "common": {

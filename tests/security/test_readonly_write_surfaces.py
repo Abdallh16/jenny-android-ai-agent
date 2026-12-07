@@ -196,6 +196,10 @@ _ASKS_FOR_ITSELF = {
         "save_to_phone_folder copia un file del workspace nella cartella visibile del "
         "telefono: la copia e una scrittura dell agente, e in sola lettura si rifiuta"
     ),
+    "agent/tools/home_files.py": (
+        "sposta, copia, cancella, crea e salva dentro la casa: ogni scrittura passa da "
+        "_for_write, che in sola lettura rifiuta prima di toccare il disco"
+    ),
 }
 
 # Chi scrive ma **non deve** chiedere, con la ragione. Non è una lista di
@@ -673,6 +677,31 @@ async def _probe_visible_files(root: Path, readonly: bool) -> str:
         return await tool.execute(path="downloads/probe.txt")
 
 
+async def _probe_home_files(root: Path, readonly: bool) -> str:
+    """``file_mkdir``: la casa cresce solo col turno che puo' scrivere.
+
+    La radice la mette la sonda: senza ``set_workspace_dir`` la casa non esiste
+    (``get_workspace_path`` solleva), ed e' quello che fa l'avvio dell'app prima
+    di qualunque turno.
+    """
+    from jenny.agent.tools.home_files import FileMkdirTool
+    from jenny.config import paths as paths_mod
+    from jenny.runtime.context import get_runtime_context
+
+    previous = get_runtime_context().workspace_dir
+    paths_mod.set_workspace_dir(str(root))
+    try:
+        with _turn(root, readonly):
+            out = await FileMkdirTool().execute(path="probe-folder")
+    finally:
+        paths_mod.set_workspace_dir(str(previous) if previous else "")
+    if readonly:
+        assert not (root / "probe-folder").exists(), "in sola lettura non nasce niente"
+    else:
+        assert (root / "probe-folder").is_dir(), out
+    return out
+
+
 _PROBES: dict[str, Probe] = {
     "agent/tools/download.py": _probe_download,
     "apps/storage.py": _probe_app_storage,
@@ -687,6 +716,7 @@ _PROBES: dict[str, Probe] = {
     "agent/tools/ssh.py": _probe_ssh,
     "agent/tools/chrome.py": _probe_chrome,
     "agent/tools/visible_files.py": _probe_visible_files,
+    "agent/tools/home_files.py": _probe_home_files,
 }
 
 
