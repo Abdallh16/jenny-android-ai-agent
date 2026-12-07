@@ -22,10 +22,17 @@ NOW = 1_700_000_000_000
 MINUTE = 60_000
 
 
-def _agent(*, busy: tuple[str, ...] = (), helpers: int = 0) -> SimpleNamespace:
+def _agent(*, busy: tuple[str, ...] = (), helpers: int = 0, stalled: int = 0) -> SimpleNamespace:
+    """Un agente finto. ``live_helper_states`` ha la forma vera: ``task_id ->
+    (stato, plan_id, plan_step)``, e lo stato puo' essere ``running`` o
+    ``stalled``."""
+    states = {
+        f"t{index}": ("running", None, None) for index in range(helpers)
+    }
+    states.update({f"s{index}": ("stalled", None, None) for index in range(stalled)})
     return SimpleNamespace(
         busy_session_keys=lambda: busy,
-        subagents=SimpleNamespace(live_helper_states=lambda: [object()] * helpers),
+        subagents=SimpleNamespace(live_helper_states=lambda: states),
     )
 
 
@@ -53,6 +60,19 @@ def test_a_live_helper_keeps_the_process_up_even_with_nothing_else() -> None:
     report = idle_report(agent=_agent(helpers=2), bus=_bus(), cron=_cron(), now_ms=NOW, browser_sessions=0)
     assert report.running is True
     assert decide(report, now_ms=NOW).sleep is False
+
+
+def test_a_stalled_helper_is_not_work_in_progress() -> None:
+    """Un aiutante piantato non sta facendo niente.
+
+    Prima contava come vivo, e la notifica diceva «sta lavorando» per sempre:
+    e' il caso di un ``app-builder`` che non produce piu' niente (08/12/2026).
+    """
+    report = idle_report(
+        agent=_agent(stalled=2), bus=_bus(), cron=_cron(), now_ms=NOW, browser_sessions=0,
+    )
+    assert report.running is False
+    assert decide(report, now_ms=NOW).sleep is True
 
 
 def test_a_queued_message_keeps_the_process_up() -> None:

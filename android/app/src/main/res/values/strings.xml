@@ -86,6 +86,9 @@
     <string name="kira_watch_close">Close</string>
     <string name="kira_working_title">Kira is working</string>
     <string name="kira_working_text">Answering, or running a task you set. It goes away when she sleeps.</string>
+    <string name="kira_working_helpers">Finishing something she started earlier.</string>
+    <string name="kira_working_browser">Working on a page in the browser.</string>
+    <string name="kira_working_inbound">Messages are waiting for her reply.</string>
     <string name="kira_keepawake_title">Kira is up for Telegram</string>
     <string name="kira_keepawake_text">You asked her to stay awake so she can answer Telegram while the app is closed.</string>
     <string name="kira_idle_title">Kira</string>

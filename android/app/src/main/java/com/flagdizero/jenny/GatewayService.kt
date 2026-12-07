@@ -1056,14 +1056,26 @@ class GatewayService : Service() {
      */
     private var workingNotification = false
 
+    /**
+     * Perche' lavora, come lo dice Python (`lifecycle.IdleReport.code`):
+     * `busy_turn`, `helpers`, `browser`, `inbound`.
+     *
+     * Il corpo della notifica cambia con la ragione. Prima ce n'era una sola,
+     * generica («risponde o esegue un compito»), e su un telefono fermo da ore
+     * con un aiutante piantato diceva una cosa che non era vera (08/12/2026).
+     */
+    private var workingCode = ""
+
     /** Cambia lo stato della notifica (lavoro in corso / in riposo). */
-    fun setWorking(working: Boolean) {
-        if (workingNotification == working) return
+    fun setWorking(working: Boolean, code: String = "") {
+        val nextCode = if (working) code else ""
+        if (workingNotification == working && workingCode == nextCode) return
         workingNotification = working
+        workingCode = nextCode
         if (!isRunning) return
         getSystemService(NotificationManager::class.java)
             ?.notify(NOTIFICATION_ID, buildNotification())
-        Log.i(TAG, "Notification state: working=$working")
+        Log.i(TAG, "Notification state: working=$working code=$workingCode")
     }
 
     /**
@@ -1148,8 +1160,16 @@ class GatewayService : Service() {
             keepAwake -> R.string.kira_keepawake_title
             else -> R.string.kira_idle_title
         }
+        // Cosa sta facendo, non "sta lavorando": la frase la sceglie la
+        // ragione che manda Python. Una ragione che non conosciamo torna alla
+        // frase generica — meglio quella che una riga vuota.
         val text = when {
-            workingNotification -> R.string.kira_working_text
+            workingNotification -> when (workingCode) {
+                "helpers" -> R.string.kira_working_helpers
+                "browser" -> R.string.kira_working_browser
+                "inbound" -> R.string.kira_working_inbound
+                else -> R.string.kira_working_text
+            }
             keepAwake -> R.string.kira_keepawake_text
             else -> R.string.kira_idle_text
         }

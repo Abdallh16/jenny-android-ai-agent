@@ -64,10 +64,12 @@ class SaveImageTool(Tool):
 
     name = "save_image"
     description = (
-        "Save an image from the page open in Kira's browser as the real file, into the phone's "
-        "Pictures/Kira gallery folder. No arguments lists the page's images (number, real size, "
-        "alt, largest variant); then call it again with `ref`. Already have the image's own "
-        "address? Pass `url`. A web page is refused: HTML back means the address was the page."
+        "Save an image from the page open in Kira's browser as the real file. It lands in "
+        "downloads/ in your workspace, and is copied from there into the phone's Pictures/Kira "
+        "gallery folder — the copy is best effort, so the file you have is the one in downloads/. "
+        "No arguments lists the page's images (number, real size, alt, largest variant); then "
+        "call it again with `ref`. Already have the image's own address? Pass `url`. A web page "
+        "is refused: HTML back means the address was the page."
     )
 
     def __init__(self, workspace: str | Path, android_context: Any = None,

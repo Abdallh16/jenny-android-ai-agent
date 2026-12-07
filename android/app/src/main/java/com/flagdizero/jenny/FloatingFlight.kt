@@ -58,8 +58,8 @@ class FloatingFlight(
      *  risultato era una mascotte che finiva sempre in un angolo, sotto le
      *  icone di chiunque. La UI ha una riga sola, e questa e' quella. */
     private val dockPivotY: Float,
-    /** Ascissa del pivot agganciata al bordo destro. */
-    private val dockPivotX: Float,
+    /** Ascissa del pivot agganciata al bordo **suo** ([FloatingOverlayController.parkX]). */
+    private var dockPivotX: Float,
     private val onFrame: (
         left: Float, top: Float, rotationDeg: Float, pose: Pose, flip: Boolean,
         shape: FloatingSquash.Shape,
@@ -188,6 +188,18 @@ class FloatingFlight(
     }
 
     /** Il dito si alza: da qui comanda la gravità. */
+    /**
+     * Cambia il bordo verso cui si torna a piedi.
+     *
+     * Chiamata **al rilascio**, prima che `settleTarget` fissi la meta: e' il
+     * dito a decidere il lato, e la camminata deve finire dove lei riappare.
+     * Una meta nuova a meta' camminata non e' un caso reale: si rilascia una
+     * volta sola.
+     */
+    fun dock(pivotX: Float) {
+        dockPivotX = pivotX
+    }
+
     fun release(vxRelease: Float, vyRelease: Float) {
         if (phase != Phase.HELD) return
         vx = vxRelease.coerceIn(-maxSpeed, maxSpeed)

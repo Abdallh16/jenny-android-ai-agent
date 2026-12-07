@@ -59,6 +59,9 @@
     <string name="kira_watch_close">Chiudi</string>
     <string name="kira_working_title">Kira sta lavorando</string>
     <string name="kira_working_text">Sta rispondendo, o eseguendo un lavoro che le hai dato. Sparisce quando dorme.</string>
+    <string name="kira_working_helpers">Sta finendo un lavoro cominciato prima.</string>
+    <string name="kira_working_browser">Sta lavorando a una pagina nel browser.</string>
+    <string name="kira_working_inbound">Ci sono messaggi in attesa di risposta.</string>
     <string name="kira_keepawake_title">Kira e\' sveglia per Telegram</string>
     <string name="kira_keepawake_text">Hai chiesto che resti su per rispondere su Telegram ad app chiusa.</string>
     <string name="kira_idle_title">Kira</string>

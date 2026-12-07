@@ -50,6 +50,9 @@ class KiraLifecycleBridge(private val context: Context) {
         val running = if (report.has("running")) report.optBoolean("running", true) else true
         val nextDueMs = report.optLong("nextDueMs", 0L)
         val reason = report.optString("reason", "")
+        // La ragione in forma traducibile (`IdleReport.code`): il corpo della
+        // notifica dice cosa sta facendo davvero, non la frase generica.
+        val code = report.optString("code", "")
 
         // La scadenza serve anche quando non si dorme: e' quella che `sleepIfIdle`
         // scrive su disco, e senza di lei un riavvio del telefono non saprebbe
@@ -57,7 +60,7 @@ class KiraLifecycleBridge(private val context: Context) {
         GatewayQuiet.noteNextDue(nextDueMs)
 
         val live = service ?: return """{"sleep":false,"reason":"the gateway is not running"}"""
-        live.setWorking(running)
+        live.setWorking(running, code)
         // "Resta su per Telegram": l'utente ha scelto la notifica in cambio
         // dell'ascolto. Vale prima di ogni altra ragione.
         if (GatewayQuiet.isKeepAwake(context)) {

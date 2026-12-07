@@ -51,6 +51,9 @@
     <string name="kira_watch_close">اقفل</string>
     <string name="kira_working_title">كيرا شغّالة</string>
     <string name="kira_working_text">بترد أو بتنفّذ مهمة طلبتها. بتختفي لما تنام.</string>
+    <string name="kira_working_helpers">بتكمّل حاجة بدأتها قبل كده.</string>
+    <string name="kira_working_browser">بتشتغل على صفحة في المتصفح.</string>
+    <string name="kira_working_inbound">في رسايل مستنية منها ترد.</string>
     <string name="kira_keepawake_title">كيرا صاحية لتيليجرام</string>
     <string name="kira_keepawake_text">إنت طلبت إنها تفضل صاحية عشان ترد على تيليجرام وهي مقفولة.</string>
     <string name="kira_idle_title">كيرا</string>

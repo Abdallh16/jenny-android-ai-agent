@@ -544,8 +544,16 @@ class ContextBuilder:
             # l'ultima prosa del prompt: senza la riga, il telefono sarebbe
             # l'unica cosa che l'orchestratore fa da sé senza che nessuno glielo
             # dica.
+            # ``save_image``/``save_phone_folder``: le due scritture che
+            # l'orchestratore ha e che il template contava come spawn — la
+            # ragione per cui rispondeva «i miei strumenti non scaricano
+            # immagini» offrendo un link (08/12/2026). Il predicato è lo
+            # stesso di ``phone``, così il prompt nomina solo ciò che c'è.
             parts.append(render_template(
-                "agent/orchestrator.md", phone=self._tool_predicate(tool_names)("phone_do"),
+                "agent/orchestrator.md",
+                phone=has("phone_do"),
+                save_image=has("save_image"),
+                save_phone_folder=has("save_to_phone_folder"),
             ))
 
         # Il blocco memoria: una riga per quaderno, e una che dice che l'archivio

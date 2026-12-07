@@ -117,14 +117,29 @@ def _attr(obj: Any, name: str, default: Any) -> Any:
 
 
 def _live_helpers(agent: Any) -> int:
+    """Gli aiutanti che stanno lavorando **adesso**, non quelli che esistono.
+
+    ``live_helper_states`` elenca i tentativi vivi con il loro stato, e lo
+    stato puo' essere ``stalled``: un aiutante piantato — un ``app-builder``
+    che non produce piu' niente (08/12/2026) — non sta facendo nulla, e
+    contarlo teneva su per sempre la notifica "sta lavorando" e il processo
+    con lei. Un ``stalled`` resta nel suo record e nella riga di Impostazioni:
+    qui non e' lavoro in corso.
+    """
     subagents = _attr(agent, "subagents", None)
     if subagents is None:
         return 0
     states = _call(subagents, "live_helper_states", ())
     try:
-        return len(states or ())
+        items = list(states.values()) if isinstance(states, dict) else list(states or ())
     except TypeError:
         return 0
+    running = 0
+    for item in items:
+        first = item[0] if isinstance(item, (tuple, list)) and item else item
+        if str(first) == "running":
+            running += 1
+    return running
 
 
 def _browser_sessions() -> int:

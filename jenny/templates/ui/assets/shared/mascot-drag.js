@@ -21,7 +21,7 @@
  *  la Jenny della casa e quella dell'officina sono la stessa.
  */
 
-import { OUT_SHIFT_RATIO, mascotSide } from './mascot.js';
+import { OUT_SHIFT_RATIO, mascotSide, setMascotSide } from './mascot.js';
 import {
   FEET, LOAD_MS, airStretch, aroundFeet, heldStretch, impactSquash, loadLegs, walkStart,
 } from './mascot-squash.js';
@@ -118,6 +118,7 @@ export function bindMascotDrag(host) {
     grounded: false, // true dal primo contatto col pavimento (per la posa ground)
     settled: true, // false dal rilascio finché settle() non sceglie l'arrivo
     targetOut: false, // stato out voluto dal gesto, applicato a fine volo
+    sideAfter: null, // lato deciso al rilascio, scritto a volo finito
     dir: 1, // facing: 1 verso destra (arte originale), -1 verso sinistra (flip)
     x: 0, y: 0, vx: 0, vy: 0,
     th: 0, om: 0, axS: 0,
@@ -179,6 +180,7 @@ export function bindMascotDrag(host) {
     fs.py = e.clientY;
     fs.phase = 'held';
     fs.after = null;
+    fs.sideAfter = null;
     fs.settled = true; // niente da assestare finché non la si lascia andare
     fs.grounded = false;
     fs.dir = 1;
@@ -195,10 +197,25 @@ export function bindMascotDrag(host) {
     fs.raf = requestAnimationFrame(loop);
   };
 
-  /* Atterraggio. Il bordo è **uno solo**, quello scelto in Impostazioni
-     (`mascotSide()`, default destro): da dovunque sia caduta ci torna a piedi.
-     Qui si decide solo *dove* del bordo arriva — al dock o fuori — e quanto
-     tempo le serve per arrivarci. */
+  /* L'ascissa del pivot quando lei è *docked* dal lato indicato, in
+     coordinate di schermo. È la geometria di `.jenny-duo` letta dal CSS
+     (`--jenny-dock`, un ancoraggio in frazione del lato) invece che riscritta
+     qui: se non si legge — documento finto nei test — torna `null` e il lato
+     non cambia, che è il comportamento di prima. */
+  const edgePivot = (left, size) => {
+    const dock = parseFloat(
+      getComputedStyle(document.documentElement).getPropertyValue('--jenny-dock'),
+    );
+    if (!Number.isFinite(dock)) return null;
+    const boxLeft = left ? -size * dock : vw() - size + size * dock;
+    return boxLeft + size * PIVOT_X;
+  };
+
+  /* Atterraggio. **Il bordo lo decide il dito**: la metà dello schermo in cui
+     l'ha lasciata. Da lì ci torna a piedi, e il lato si scrive a volo finito —
+     scriverlo adesso sposterebbe la scatola sotto il layer del volo, cioè un
+     salto a metà camminata. Qui si decide solo *dove* del bordo arriva — al
+     dock o fuori — e quanto tempo le serve per arrivarci. */
   const settle = () => {
     if (fs.settled) return;
     fs.settled = true;
@@ -209,10 +226,13 @@ export function bindMascotDrag(host) {
     // Con il bordo a sinistra la metà opposta è la destra: il confronto si
     // specchia con lei, altrimenti un lancio verso il suo stesso bordo
     // resterebbe "fuori" invece di rientrare.
-    const onLeft = mascotSide() === 'left';
+    const wantLeft = fs.x < vw() / 2;
+    const edge = wantLeft === (mascotSide() === 'left') ? null : edgePivot(wantLeft, fs.w);
+    fs.sideAfter = edge === null ? null : (wantLeft ? 'left' : 'right');
+    const onLeft = fs.sideAfter ? wantLeft : mascotSide() === 'left';
     if (!isOut() && (onLeft ? fs.x > vw() / 2 : fs.x < vw() / 2)) fs.targetOut = false;
     const r = host.el.getBoundingClientRect();
-    fs.bx = r.left + fs.w * PIVOT_X;
+    fs.bx = edge === null ? r.left + fs.w * PIVOT_X : edge;
     fs.by = r.top + fs.h * PIVOT_Y;
     if (fs.targetOut === isOut()) {
       fs.xT = fs.bx;
@@ -254,6 +274,13 @@ export function bindMascotDrag(host) {
     // il volo finisce senza che lei abbia mai toccato terra, ma il gesto
     // dell'utente va onorato lo stesso.
     settle();
+    // Il lato nuovo si scrive qui, con `.flying` ancora acceso (`transition:
+    // none`): l'ancoraggio cambia senza animazione, e il transform che si
+    // azzera due righe sotto cade già sul bordo nuovo — nessun salto.
+    if (fs.sideAfter) {
+      setMascotSide(fs.sideAfter);
+      fs.sideAfter = null;
+    }
     if (fs.after) fs.after();
     // Il nuovo ancoraggio va *committato* mentre .flying vale ancora, non
     // solo scritto: senza questo flush il browser confronta lo stile di

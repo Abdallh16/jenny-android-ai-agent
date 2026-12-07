@@ -130,6 +130,9 @@ object FloatingOverlayController {
     private const val MASCOT_MIN_PX = 48
     private const val MASCOT_MAX_PX = 600
 
+    /** Il lato dello sprite su disco: 768x768 (v. [sprite]). */
+    private const val SPRITE_PX = 768
+
     /**
      * L'ancoraggio orizzontale a riposo, in frazione del lato dello sprite.
      *
@@ -139,6 +142,7 @@ object FloatingOverlayController {
      * là: la stessa camminata deve finire esattamente sul bordo a ogni taglia.
      * L'altro ancoraggio, a chat aperta, è il cap della pillola ([parkX]).
      */
+    @Suppress("unused") // v. sotto: il parcheggio non sporge più.
     private const val DOCKED_OUT_RATIO = 0.469f
 
     /** Quanto dura lo scivolamento fra i due ancoraggi. `.jenny-duo` usa
@@ -1158,7 +1162,13 @@ object FloatingOverlayController {
             STAGE_ASLEEP,
             PixelFormat.TRANSLUCENT
         )
-        lp.gravity = Gravity.TOP or Gravity.START
+        // **`LEFT`, non `START`.** Su un telefono in arabo `START` è il bordo
+        // destro, mentre `x` resta misurata dal bordo sinistro: le due cose si
+        // contraddicono e la finestra finisce dal lato opposto — «l'ho messa a
+        // sinistra ed è andata a destra», 08/12/2026. La geometria di questa
+        // classe è tutta in coordinate da sinistra, quindi l'ancoraggio è
+        // assoluto e non segue la direzione del testo.
+        lp.gravity = Gravity.TOP or Gravity.LEFT
         lp.x = 0
         lp.y = 0
         // Il raggio si scrive una volta: conta solo quando [applyStage] accende
@@ -1191,7 +1201,9 @@ object FloatingOverlayController {
                 WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             PixelFormat.TRANSLUCENT
         )
-        lp.gravity = Gravity.TOP or Gravity.START
+        // `LEFT` e non `START`: v. [stageParams]. Con `START` su un telefono in
+        // arabo questa `x` da sinistra si sommava al bordo destro.
+        lp.gravity = Gravity.TOP or Gravity.LEFT
         lp.x = parkX(ctx)
         lp.y = parkTop(ctx)
         return lp
@@ -1632,8 +1644,10 @@ object FloatingOverlayController {
             scaleType = ImageView.ScaleType.FIT_CENTER
             visibility = View.GONE
         }
+        // `LEFT` come le finestre: l'arte del volo si muove per traslazione da
+        // coordinate di schermo, che partono da sinistra anche in arabo.
         container.addView(art, FrameLayout.LayoutParams(side, side).apply {
-            gravity = Gravity.TOP or Gravity.START
+            gravity = Gravity.TOP or Gravity.LEFT
         })
         flightArt = art
 
@@ -2611,6 +2625,7 @@ object FloatingOverlayController {
                 MotionEvent.ACTION_UP -> {
                     if (grabbed) {
                         dropX = event.rawX
+                        landOnNearestEdge(ctx)
                         tracker?.computeCurrentVelocity(1000)
                         flight?.release(tracker?.xVelocity ?: 0f, tracker?.yVelocity ?: 0f)
                     } else {
@@ -2626,6 +2641,7 @@ object FloatingOverlayController {
                 MotionEvent.ACTION_CANCEL -> {
                     if (grabbed) {
                         dropX = event.rawX
+                        landOnNearestEdge(ctx)
                         flight?.release(0f, 0f)
                     } else if (!expanded) {
                         // Il sistema si è preso il gesto (un bordo, una
@@ -2751,15 +2767,18 @@ object FloatingOverlayController {
 
         val width = screenWidth(ctx)
         val dockY = parkTop(ctx).toFloat() + size * FloatingFlight.PIVOT_Y
-        val rightDock = width - size + size * DOCKED_OUT_RATIO +
-            size * FloatingFlight.PIVOT_X
+        // Il dock è quello del **suo** lato, calcolato come lo calcola
+        // [parkX]: la camminata finisce dove lei riappare. Prima era il destro
+        // fisso, e lasciata a sinistra attraversava tutto lo schermo per poi
+        // teletrasportarsi indietro (08/12/2026).
+        val dock = parkX(ctx) + size * FloatingFlight.PIVOT_X
         flight = FloatingFlight(
             sizePx = size.toFloat(),
             viewportW = width.toFloat(),
             viewportH = screenHeight(ctx).toFloat(),
             density = metrics.density,
             dockPivotY = dockY,
-            dockPivotX = rightDock,
+            dockPivotX = dock,
             onFrame = { left, top, rot, pose, flip, shape ->
                 drawFlight(left, top, rot, pose, flip, shape, size, metrics.density)
             },
@@ -2815,12 +2834,20 @@ object FloatingOverlayController {
     /** Atterrata e riagganciata alla sua riga: torna docked, con l'arte del
      *  bordo. La camminata finisce esattamente sull'ancoraggio docked, quindi
      *  il passaggio alla finestra piccola non la sposta di un pixel. */
-    private fun endFlight(ctx: Context) {
-        flight = null
-        // **Il lato lo decide il dito.** Dove l'ha lasciata, non un'impostazione:
-        // meta' schermo a sinistra parcheggia a sinistra, meta' a destra a
-        // destra. Il posto si ricorda (nessuna voce nelle Impostazioni, ma
-        // riaprendo l'app la si ritrova dov'era).
+    /**
+     * **Il lato lo decide il dito**, al rilascio.
+     *
+     * Meta' schermo a sinistra parcheggia a sinistra, meta' a destra a destra:
+     * dove l'ha lasciata, non un'impostazione. Il posto si ricorda (nessuna voce
+     * nelle Impostazioni, ma riaprendo l'app la si ritrova dov'era).
+     *
+     * Si chiama **al rilascio** e non all'atterraggio: da qui in poi la
+     * camminata sa già dove finire ([FloatingFlight.dock]), e lei non si ferma
+     * mai a meta' schermo. Prima il lato si decideva a volo finito, quindi il
+     * volo camminava verso il bordo vecchio e l'atterraggio la spostava di
+     * scatto (08/12/2026).
+     */
+    private fun landOnNearestEdge(ctx: Context) {
         val size = mascotSize(ctx)
         val landedLeft = dropX + size / 2f < screenWidth(ctx) / 2f
         if (landedLeft != mascotOnLeft) {
@@ -2828,6 +2855,18 @@ object FloatingOverlayController {
             prefs(ctx).edit()
                 .putString(PREF_SIDE, if (landedLeft) "left" else "right").apply()
         }
+        // Il volo riparte verso il bordo nuovo: `dock` cambia la meta, non la
+        // strada già fatta.
+        flight?.dock(parkX(ctx) + size * FloatingFlight.PIVOT_X)
+    }
+
+    private fun endFlight(ctx: Context) {
+        flight = null
+        // Il lato è già deciso ([landOnNearestEdge], al rilascio); qui si
+        // ripete la stessa misura, che è idempotente, per le uscite di
+        // sicurezza in cui il rilascio non è passato di lì.
+        landOnNearestEdge(ctx)
+        val size = mascotSize(ctx)
         saveMascotSize(ctx)
         syncFace()
         // La camminata finisce esattamente sull'ancoraggio docked: la maniglia
@@ -2957,18 +2996,37 @@ object FloatingOverlayController {
         mascotFace?.setImageBitmap(sprite(face))
     }
 
-    private fun sprite(name: String): Bitmap? = sprites.getOrPut(name) {
-        val ctx = appContext ?: return@getOrPut null
-        val file = File(ctx.filesDir, "workspace/ui/assets/$name.webp")
-        if (!file.isFile) {
-            Log.i(TAG, "Sprite not found: ${file.name}")
-            return@getOrPut null
-        }
-        try {
-            BitmapFactory.decodeFile(file.absolutePath)
-        } catch (e: Exception) {
-            Log.i(TAG, "Sprite could not be decoded: ${file.name}")
-            null
+    /**
+     * Lo sprite *name*, decodificato alla taglia in cui si vede.
+     *
+     * Il file è 768×768: decodificato intero sono 2,36 MB in ARGB_8888, e i
+     * nomi raggiungibili sono una dozzina — quasi 28 MB in un processo che
+     * tiene già Python e la WebView, su un telefono da 1,5 GB (08/12/2026).
+     * `inSampleSize` scende alla potenza di due che copre ancora la taglia
+     * dello sprite a schermo ([mascotSize], in pixel): la stessa arte, senza
+     * pixel che nessuno vede. La cache è per nome **e** campione, così una
+     * taglia nuova non riusa un bitmap decodificato per una vecchia.
+     */
+    private fun sprite(name: String): Bitmap? {
+        val ctx = appContext ?: return null
+        val target = mascotSize(ctx).coerceAtLeast(1)
+        var sample = 1
+        while (SPRITE_PX / (sample * 2) >= target) sample *= 2
+        return sprites.getOrPut("$name@$sample") {
+            val file = File(ctx.filesDir, "workspace/ui/assets/$name.webp")
+            if (!file.isFile) {
+                Log.i(TAG, "Sprite not found: ${file.name}")
+                return@getOrPut null
+            }
+            try {
+                BitmapFactory.decodeFile(
+                    file.absolutePath,
+                    BitmapFactory.Options().apply { inSampleSize = sample },
+                )
+            } catch (e: Exception) {
+                Log.i(TAG, "Sprite could not be decoded: ${file.name}")
+                null
+            }
         }
     }
 
@@ -3128,7 +3186,9 @@ object FloatingOverlayController {
     /**
      * L'ascissa del suo riquadro.
      *
-     * Parcheggiata sta al bordo, per [DOCKED_OUT_RATIO] fuori schermo. «Out»
+     * Parcheggiata sta al bordo, **tutta dentro** lo schermo (il margine è
+     * [EDGE_MARGIN_DP]: la vecchia sporgenza di [DOCKED_OUT_RATIO] la faceva
+     * sparire a sinistra, 08/12/2026). «Out»
      * con la chat aperta sta **in piedi sul cap della pillola** dal suo lato:
      * l'asse del corpo ([AXIS_RATIO]) cade sul centro del cap — la pallina
      * d'invio, a destra.
@@ -3145,7 +3205,12 @@ object FloatingOverlayController {
             val pillW = pillWidth(ctx)
             val pillLeft = (width - pillW) / 2
             val cap = dp(ctx, BAR_PAD_DP) + dp(ctx, SEND_DP) / 2
-            return pillLeft + pillW - cap - (size * AXIS_RATIO).toInt()
+            // Il cap è quello del **suo** lato: a sinistra la pallina d'invio
+            // non c'è, ma la testa della pillola sì, e con la formula del destro
+            // sola lei attraversava lo schermo ogni volta che si apriva la chat
+            // (08/12/2026).
+            val capX = if (mascotOnLeft) pillLeft + cap else pillLeft + pillW - cap
+            return capX - (size * AXIS_RATIO).toInt()
         }
         // **Tutta dentro lo schermo, sempre.** Fino all'08/12/2026 il parcheggio
         // sporgeva di `DOCKED_OUT_RATIO` oltre il bordo, e a sinistra la stessa
