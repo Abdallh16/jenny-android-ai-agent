@@ -89,6 +89,13 @@ export const rpc = {
     return send(`peer.${method}`, params);
   },
 
+  /** «Rifalla» (`chat.regenerate`: togliere l'ultima risposta dalla sessione e
+   *  dal verbale, e tornare la domanda da rimandare):
+   *  `jenny/webui/chat_regenerate_commands.py`. */
+  chat(method, params = {}) {
+    return send(`chat.${method}`, params);
+  },
+
   /** Il cestino delle app (`apps.trash`, `apps.restore`, `apps.purge`):
    *  `jenny/webui/apps_commands.py`. */
   apps(method, params = {}) {

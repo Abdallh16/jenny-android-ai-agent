@@ -1580,6 +1580,8 @@ _COMMAND_FAMILIES: dict[str, tuple[str, str]] = {
     "audit": ("jenny.webui.audit_commands", "AUDIT_COMMANDS"),
     # La casa, e l'interruttore «tutti i file» (spento di serie).
     "home": ("jenny.webui.home_commands", "HOME_COMMANDS"),
+    # «Rifalla»: togliere l'ultima risposta dalla sessione e dal verbale.
+    "chat": ("jenny.webui.chat_regenerate_commands", "CHAT_COMMANDS"),
 }
 
 

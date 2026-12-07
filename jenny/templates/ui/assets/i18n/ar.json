@@ -19,6 +19,8 @@
     "copy": "انسخ",
     "copied": "اتنسخ!",
     "copyFailed": "النسخ ماشتغلش",
+    "regenerate": "عيد الرد",
+    "regenerateFailed": "مش هينفع أعيد الرد",
     "filesModified": "{count} ملفات اتعدّلت",
     "online": "أونلاين",
     "offline": "أوفلاين",

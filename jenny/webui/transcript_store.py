@@ -381,6 +381,43 @@ def append_transcript_object(session_key: str, obj: dict[str, Any]) -> None:
         _turn_closed(session_key)
 
 
+def rewind_last_turn(session_key: str, *, workspace: Path | None = None) -> int:
+    """Toglie dal verbale l'ultimo scambio: la domanda e la sua risposta.
+
+    Torna quante righe sono cadute (0 se non c'era niente da togliere).
+
+    Serve al «Rifalla» della casa: quello toglie il turno dalla **sessione**,
+    perche' il modello non rilegga la propria risposta, ma la chat a schermo
+    rilegge il **verbale** — e senza questa potatura la vecchia risposta
+    tornerebbe a schermo al primo ricaricamento, sotto la nuova. Si taglia
+    dalla riga utente piu' recente in poi, che e' esattamente il turno che si
+    rifa'.
+
+    ``next_seq`` non torna indietro: gli id dei frame gia' visti da un client
+    non si riciclano. Il contatore dei turni torna a quello della domanda tolta,
+    cosi' il turno rifatto riusa lo stesso numero e la cronologia resta una
+    fila di turni chiusi.
+    """
+    with _db(workspace).write() as conn:
+        row = conn.execute(
+            "SELECT seq, turn FROM transcript_rows WHERE key = ? AND ("
+            "json_extract(data, '$.event') = 'user' OR json_extract(data, '$.role') = 'user') "
+            "ORDER BY seq DESC LIMIT 1",
+            (session_key,),
+        ).fetchone()
+        if row is None:
+            return 0
+        removed = conn.execute(
+            "DELETE FROM transcript_rows WHERE key = ? AND seq >= ?",
+            (session_key, row["seq"]),
+        ).rowcount
+        conn.execute("UPDATE transcripts SET turn = ? WHERE key = ?", (row["turn"], session_key))
+    if removed:
+        _bump_revision(session_key)
+        _turn_closed(session_key)
+    return int(removed or 0)
+
+
 def delete_webui_transcript(session_key: str, *, workspace: Path | None = None) -> bool:
     with _db(workspace).write() as conn:
         removed = conn.execute("DELETE FROM transcripts WHERE key = ?",

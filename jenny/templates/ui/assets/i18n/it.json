@@ -19,6 +19,8 @@
     "copy": "Copia",
     "copied": "Copiato!",
     "copyFailed": "Copia non riuscita",
+    "regenerate": "Rifai",
+    "regenerateFailed": "Non riesco a rifare quella risposta",
     "filesModified": "{count} file modificati",
     "online": "online",
     "offline": "offline",

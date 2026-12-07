@@ -19,6 +19,8 @@
     "copy": "Copy",
     "copied": "Copied!",
     "copyFailed": "Copy failed",
+    "regenerate": "Redo",
+    "regenerateFailed": "Couldn't redo that answer",
     "filesModified": "{count} files modified",
     "online": "online",
     "offline": "offline",

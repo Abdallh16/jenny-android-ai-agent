@@ -6,6 +6,7 @@ import { describeWireError } from './shared/wire-error.js';
 import { api } from './shared/api-client.js';
 import { copyToClipboard, escapeHtml, showToast, sizeText } from './shared/utils.js';
 import { sessionManager } from './shared/session-manager.js';
+import { rpc } from './shared/rpc-client.js';
 import { scopeChip } from './shared/scope-chip.js';
 import { botName } from './shared/bot-name.js';
 import { writeSwitch } from './shared/write-switch.js';
@@ -507,6 +508,8 @@ export class ChatController {
       if (btn && this.chatArea.contains(btn)) { copyCodeFromButton(btn); return; }
       // Riga di azioni della bolla. Delegato come tutto il resto: la CSP della
       // shell è `script-src 'self'`, niente `onclick` inline.
+      const regen = e.target.closest('.chat-msg-regenerate');
+      if (regen && this.chatArea.contains(regen)) { this._regenerateLast(); return; }
       const msgAction = e.target.closest('.chat-msg-action');
       if (msgAction && this.chatArea.contains(msgAction)) {
         this._copyMessage(msgAction.closest('.chat-msg'));
@@ -998,6 +1001,7 @@ export class ChatController {
     } else {
       this.chatArea.appendChild(node);
     }
+    this._refreshRegenerate();
   }
 
   _createBaseMessage(role) {
@@ -1131,6 +1135,72 @@ export class ChatController {
     await copyWithToast(text);
   }
 
+  /* «Rifalla» sta **solo sull'ultima risposta a schermo**: su una vecchia
+     rifarebbe l'ultimo turno, non quella, e il pulsante direbbe una cosa falsa.
+     Percio' non si aggiunge bolla per bolla: si riconcilia, e chi resta col
+     pulsante e' sempre l'ultimo. */
+  _refreshRegenerate() {
+    const area = this.chatArea;
+    if (!area || typeof area.querySelectorAll !== 'function') return;
+    const bubbles = area.querySelectorAll('.chat-msg');
+    let last = null;
+    for (let i = bubbles.length - 1; i >= 0; i -= 1) {
+      if (bubbles[i].classList.contains('chat-msg-user')) continue;
+      if (!this._messageText(bubbles[i])) continue;
+      last = bubbles[i];
+      break;
+    }
+    for (const btn of area.querySelectorAll('.chat-msg-regenerate')) {
+      if (last && last.contains(btn)) continue;
+      btn.remove();
+    }
+    if (!last || last.querySelector('.chat-msg-regenerate')) return;
+    const row = this._ensureMsgActions(last);
+    const anchor = row.querySelector(':scope > .chat-time')
+      || row.querySelector(':scope > .chat-meta');
+    row.insertBefore(
+      this._buildMsgActionButton('chat-msg-regenerate', 'ti-refresh', i18n.t('chat.regenerate')),
+      anchor);
+  }
+
+  /* «Rifalla», per davvero: la casa toglie l'ultimo scambio dalla sessione e
+     dal verbale, e la domanda riparte da qui — da `sendMessage`, la strada di
+     sempre, che e' l'unica che conosce lo scope, il turno in corso e la
+     riconnessione. Le bolle del turno tolto se ne vanno prima: la domanda la
+     ridisegna l'invio, e il verbale non la porta piu' doppia. */
+  async _regenerateLast() {
+    const key = sessionManager.currentKey;
+    if (!key) return;
+    let out;
+    try {
+      out = await rpc.chat('regenerate', { chat_id: key });
+    } catch (err) {
+      showToast(i18n.t('chat.regenerateFailed'), 'error');
+      return;
+    }
+    const text = String((out && out.text) || '').trim();
+    if (!text) {
+      showToast(i18n.t('chat.regenerateFailed'), 'error');
+      return;
+    }
+    const bubbles = [...this.chatArea.querySelectorAll('.chat-msg')];
+    let from = -1;
+    for (let i = bubbles.length - 1; i >= 0; i -= 1) {
+      if (bubbles[i].classList.contains('chat-msg-user')) { from = i; break; }
+    }
+    if (from >= 0) for (const node of bubbles.slice(from)) node.remove();
+
+    const draft = this.input.value;
+    this.input.value = text;
+    await this.sendMessage({ attachments: false });
+    if (draft.trim() && draft.trim() !== text) {
+      this.input.value = draft;
+      this._autoResize();
+      this._updateSendState();
+      this._updateActions();
+    }
+  }
+
   _appendFileEdits(msg, edits) {
     if (!edits.length || !msg) return;
 
@@ -1200,6 +1270,7 @@ export class ChatController {
 
   addCompletedMessage(text, role, origin, media, at = null) {
     this.chatArea.appendChild(this._buildCompletedMessage(text, role, origin, media, at));
+    this._refreshRegenerate();
   }
 
   addCompletedMessageToTop(text, role, origin, media, at = null) {
@@ -1799,6 +1870,7 @@ export class ChatController {
     // Dal vivo l'ora e' quella di qui, alla chiusura del turno: il frame non
     // ne porta una, e la rilettura userà quella del transcript.
     this._appendTime(this._currentMsg, Date.now());
+    this._refreshRegenerate();
     this._dropTerminatedSubagents();
 
     this._resetStreamState();
