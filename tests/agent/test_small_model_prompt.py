@@ -92,6 +92,9 @@ async def test_a_notebook_system_prompt_stays_small(tmp_path) -> None:
         loop.orchestrator_mode = True
         await loop._process_message(InboundMessage(
             channel="websocket", sender_id="u", chat_id="project:soldi", content="ciao"))
-        assert len(_system_prompt(captured)) <= 24_000
+        # Il tetto e' 26.000 e non 24.000 perche' la persona che ha chiesto
+        # (calda, civetta, possessiva, in egiziano) e' testo, non codice: si
+        # taglia il resto, non lei. Il margine resta stretto apposta.
+        assert len(_system_prompt(captured)) <= 26_000
     finally:
         paths_mod.set_workspace_dir(str(previous) if previous else "")
