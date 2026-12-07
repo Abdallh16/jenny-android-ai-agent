@@ -382,7 +382,11 @@ object FloatingOverlayController {
      *  `data-jenny-side` della casa: `left` o `right`. */
     private const val PREF_SIDE = "mascot_side"
     /** Lo scarto dal bordo quando e' parcheggiata: la bolla resta tutta dentro. */
-    private const val EDGE_MARGIN_DP = 6
+    private const val EDGE_MARGIN_DP = 0
+
+    /** Lo scorrimento sul bordo, in px dal posto di sempre (puo' essere
+     *  negativo). Zero = sulla riga del composer. */
+    private const val PREF_Y = "mascot_y"
 
     /** ...e i colori del tema, nella stessa forma: sei interi separati da
      *  virgola, nell'ordine di [Palette]. */
@@ -644,6 +648,9 @@ object FloatingOverlayController {
      *  flottante, e rispondeva «ancora non va a sinistra» per due giri.
      */
     private var mascotOnLeft = false
+
+    /** Di quanto l'ha fatta scorrere sul bordo, in px dal posto di sempre. */
+    private var yOffset = 0
 
     private var waitingForReply = false
 
@@ -2585,6 +2592,9 @@ object FloatingOverlayController {
         var downRawX = 0f
         var downRawY = 0f
         var grabbed = false
+        // Scorrimento lungo il bordo: la x resta dov'è, cambia solo la y.
+        var sliding = false
+        var lastRawY = 0f
         var tracker: VelocityTracker? = null
         view.setOnTouchListener { _, event ->
             when (event.actionMasked) {
@@ -2593,6 +2603,8 @@ object FloatingOverlayController {
                     downRawX = event.rawX
                     downRawY = event.rawY
                     grabbed = false
+                    sliding = false
+                    lastRawY = event.rawY
                     tracker = VelocityTracker.obtain()
                     tracker?.addMovement(event)
                     // L'arena si apre **subito**, col dito ancora fermo.
@@ -2610,20 +2622,41 @@ object FloatingOverlayController {
                 }
                 MotionEvent.ACTION_MOVE -> {
                     tracker?.addMovement(event)
-                    if (!grabbed) {
+                    if (!grabbed && !sliding) {
                         val dx = event.rawX - downRawX
                         val dy = event.rawY - downRawY
                         if (abs(dx) <= slop && abs(dy) <= slop) return@setOnTouchListener true
+                        // **Su e giù lungo il bordo**, non un volo: a chat
+                        // chiusa un gesto piu' verticale che orizzontale la
+                        // fa scorrere sul bordo dov'è. E' il gesto che si
+                        // ricorda dal 1.8.4, ed e' l'unico modo di spostarla
+                        // senza cambiarle lato.
+                        if (!expanded && abs(dy) > abs(dx)) {
+                            sliding = true
+                            main.removeCallbacks(holdRunnable)
+                            lastRawY = event.rawY
+                            return@setOnTouchListener true
+                        }
                         grabbed = true
                         downFingerX = event.rawX
                         downFingerY = event.rawY
                         startFlight(ctx)
                     }
-                    flight?.moveTo(event.rawX, event.rawY)
+                    if (sliding) {
+                        slideAlongEdge(ctx, (event.rawY - lastRawY).toInt())
+                        lastRawY = event.rawY
+                    } else {
+                        flight?.moveTo(event.rawX, event.rawY)
+                    }
                     true
                 }
                 MotionEvent.ACTION_UP -> {
-                    if (grabbed) {
+                    if (sliding) {
+                        // Il posto in verticale si ricorda: riaprendo l'app la
+                        // si ritrova dove l'ha lasciata, come il lato.
+                        prefs(ctx).edit().putInt(PREF_Y, yOffset).apply()
+                        sliding = false
+                    } else if (grabbed) {
                         dropX = event.rawX
                         landOnNearestEdge(ctx)
                         tracker?.computeCurrentVelocity(1000)
@@ -2639,7 +2672,10 @@ object FloatingOverlayController {
                     true
                 }
                 MotionEvent.ACTION_CANCEL -> {
-                    if (grabbed) {
+                    if (sliding) {
+                        prefs(ctx).edit().putInt(PREF_Y, yOffset).apply()
+                        sliding = false
+                    } else if (grabbed) {
                         dropX = event.rawX
                         landOnNearestEdge(ctx)
                         flight?.release(0f, 0f)
@@ -3258,6 +3294,18 @@ object FloatingOverlayController {
      * la pillola, invece di finirci dietro.
      */
     private fun parkTop(ctx: Context): Int {
+        val base = defaultParkTop(ctx)
+        // Lo scorrimento vale **parcheggiata**, non a chat aperta: la' sta in
+        // piedi sulla pillola, e un offset la staccherebbe dal composer.
+        if (expanded || yOffset == 0) return base
+        val size = mascotSize(ctx)
+        val min = statusInset(ctx) + dp(ctx, EDGE_MARGIN_DP)
+        val max = max(min, screenHeight(ctx) - size - navInset(ctx))
+        return (base + yOffset).coerceIn(min, max)
+    }
+
+    /** Il posto di sempre: i piedi sulla riga del composer. */
+    private fun defaultParkTop(ctx: Context): Int {
         val size = mascotSize(ctx)
         val pillTop = measuredPillTop() ?: run {
             // La pillola non è a schermo (o non ha ancora fatto un layout):
@@ -3275,6 +3323,24 @@ object FloatingOverlayController {
         // i piedi 24 dp *dentro* la pillola. Era così anche prima, solo che
         // con la banda a tutto schermo l'errore si leggeva come «aria a caso».
         return max(pillTop - dp(ctx, FEET_GAP_DP) - feet - statusInset(ctx), dp(ctx, 8))
+    }
+
+    /**
+     * Sposta di *dy* pixel lo scorrimento sul bordo, e la ridisegna.
+     *
+     * La x non si tocca: e' il bordo, e il bordo e' deciso. La y si ferma
+     * dentro lo schermo — sotto la status bar e sopra la barra di navigazione —
+     * e l'offset si ferma con lei, così trascinare oltre il limite non
+     * accumula corsa morta da smaltire al ritorno.
+     */
+    private fun slideAlongEdge(ctx: Context, dy: Int) {
+        if (dy == 0) return
+        val base = defaultParkTop(ctx)
+        val size = mascotSize(ctx)
+        val min = statusInset(ctx) + dp(ctx, EDGE_MARGIN_DP)
+        val max = max(min, screenHeight(ctx) - size - navInset(ctx))
+        yOffset = ((base + yOffset + dy).coerceIn(min, max)) - base
+        placeColumn(ctx, parkX(ctx), parkTop(ctx))
     }
 
     /**
@@ -3365,6 +3431,7 @@ object FloatingOverlayController {
         val prefs = prefs(ctx)
         if (mascotPx <= 0) mascotPx = prefs.getInt(PREF_SIZE, 0)
         mascotOnLeft = prefs.getString(PREF_SIDE, null) == "left"
+        yOffset = prefs.getInt(PREF_Y, 0)
         storedPalette(prefs.getString(PREF_PALETTE, null))?.let { palette = it }
         parseBubble(prefs.getString(PREF_BUBBLE, null))?.let { userBubble = it }
     }
