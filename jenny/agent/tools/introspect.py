@@ -14,6 +14,7 @@ import inspect
 from typing import Any
 
 from jenny.agent.tools.base import Tool, tool_parameters
+from jenny.agent.tools.context import current_turn_tools
 from jenny.agent.tools.schema import StringSchema, tool_parameters_schema
 
 _MAX_SOURCE_CHARS = 50_000
@@ -160,8 +161,16 @@ class MyToolsTool(Tool):
         return True
 
     async def execute(self, **params: Any) -> str:
-        registry = self._registry
-        names = sorted(getattr(registry, "tool_names", []) or [])
+        # La vista del turno prima del registro: il registro del loop e' uno e
+        # condiviso, la vista no. Elencare i tool nascosti (le azioni di app
+        # posate in un altro quaderno, ``recall_history``, ``nothing_to_report``)
+        # faceva promettere al modello cose che poi rispondevano «Not from here»
+        # (07/12/2026). Fuori da un turno — un subagente nel suo giro, un test —
+        # resta il registro, che li' *e'* la verita'.
+        names = current_turn_tools()
+        if names is None:
+            names = getattr(self._registry, "tool_names", None)
+        names = sorted(names or [])
         if not names:
             return "No tools are registered in this run."
         browser = [n for n in names if n.startswith("browser_")]

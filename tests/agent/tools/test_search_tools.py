@@ -360,6 +360,23 @@ async def test_index_only_grep_returns_paths_when_asked_for_content(tmp_path: Pa
     assert "matching lines are not available here" in out
 
 
+def test_index_only_grep_accepts_content_before_validation(tmp_path: Path) -> None:
+    """`content` si converte **prima** della validazione, non dentro `execute`.
+
+    Lo schema dell'orchestratore non ha `content`, e la validazione scarta un
+    valore fuori enum prima che `execute` possa correggerlo: la frase del
+    prompt («chiedi content e ti do i percorsi») era vera nel codice e falsa per
+    il modello, che riceveva un errore (08/12/2026).
+    """
+    grep = GrepTool(workspace=tmp_path, allowed_dir=tmp_path, index_only=True)
+    assert grep.cast_params({"pattern": "x", "output_mode": "content"})["output_mode"] == (
+        "files_with_matches"
+    )
+    assert grep.cast_params({"pattern": "x"}) == {"pattern": "x"}
+    core = GrepTool(workspace=tmp_path, allowed_dir=tmp_path, index_only=False)
+    assert core.cast_params({"pattern": "x", "output_mode": "content"})["output_mode"] == "content"
+
+
 async def test_index_only_grep_caps_the_number_of_files(tmp_path: Path) -> None:
     for i in range(GrepTool._INDEX_HEAD_LIMIT + 20):
         (tmp_path / f"f{i:03d}.txt").write_text("needle\n", encoding="utf-8")

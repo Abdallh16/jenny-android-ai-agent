@@ -654,6 +654,16 @@ def load_app(app_dir: Path, *, strict: bool = False) -> LoadedApp:
 
 def scan_apps(workspace: Path) -> list[LoadedApp]:
     """Scan ``<workspace>/apps`` for app folders, sorted by slug. Never raises."""
+    # Una pubblicazione interrotta fra i due `os.replace` lascia la versione
+    # buona in `.slug.old` e l'app senza cartella: qui si rimette a posto, così
+    # l'app non sparisce dalla pagina per un processo ucciso nel momento
+    # peggiore (v. `drafts.repair_interrupted_promotions`).
+    try:
+        from jenny.apps.drafts import repair_interrupted_promotions
+
+        repair_interrupted_promotions(workspace)
+    except Exception:  # noqa: BLE001 — una scansione non fallisce per questo
+        pass
     apps_root = Path(workspace) / "apps"
     if not apps_root.is_dir():
         return []

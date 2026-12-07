@@ -17,6 +17,7 @@ from loguru import logger
 
 from jenny.agent.subagent_records import (
     CANCEL_REASON_SHUTDOWN,
+    CANCEL_REASON_STALLED,
     CANCEL_REASON_USER,
     STOPPED_BY,
     SubagentSpec,
@@ -57,6 +58,11 @@ class StopMixin:
 
         def _publish_transition(self, spec: SubagentSpec, state: str, label: str) -> None: ...
 
+    # Quanto si aspetta, **oltre** la soglia di stallo, prima di mollare un
+    # aiutante piantato. Quindici minuti: il tempo di un modello che pensa a
+    # lungo su un passo grande, non di un processo che non risponde piu'.
+    STALL_GIVE_UP_S = 15 * 60.0
+
     def _ensure_stall_watchdog(self) -> None:
         """Crea lazy l'unico task di vigilanza per tutti i subagent.
 
@@ -74,6 +80,9 @@ class StopMixin:
         while self._running_tasks:
             await asyncio.sleep(self._stall_check_interval_s)
             try:
+                # Prima si molla chi e' piantato da troppo: cosi' il giro che
+                # segue non lo conta piu' come vivo.
+                self._abandon_stalled()
                 by_session: dict[str, list[str]] = {}
                 for task_id in self.check_stalls():
                     if (spec := self._spec_for_task(task_id)) is not None:
@@ -111,6 +120,41 @@ class StopMixin:
             if lin.task_id == task_id:
                 return lin.spec
         return None
+
+    def _abandon_stalled(self, *, now: float | None = None) -> list[str]:
+        """Molla gli aiutanti ``stalled`` da troppo tempo.
+
+        ``check_stalls`` **marca e basta**, ed e' giusto: un aiutante lento non
+        e' un aiutante rotto. Ma uno piantato non torna da solo, e finche' il suo
+        task e' vivo conta come lavoro in corso — la notifica «sta lavorando»
+        che non se ne andava piu' con un app-builder fermo (08/12/2026), e uno
+        slot del pool tenuto da nessuno.
+
+        Il tempo di grazia e' :data:`STALL_GIVE_UP_S` **oltre** la soglia di
+        stallo: prima si e' gia' provato a svegliarlo (la marcatura), poi si
+        molla. Stessa forma di :meth:`cancel_by_session`: si cancella e si
+        annota la provenienza, cosi' l'annuncio tardivo non arriva come se il
+        lavoro fosse finito.
+        """
+        moment = time.monotonic() if now is None else now
+        give_up_after = self.stall_threshold_s + self.STALL_GIVE_UP_S
+        abandoned: list[str] = []
+        for task_id, status in list(self._task_statuses.items()):
+            if status.state != "stalled":
+                continue
+            idle = moment - status.last_progress_at
+            if idle < give_up_after:
+                continue
+            task = self._running_tasks.get(task_id)
+            if task is None or task.done():
+                continue
+            self._mark_cancelled(task_id, CANCEL_REASON_STALLED)
+            task.cancel()
+            abandoned.append(task_id)
+            logger.warning(
+                "Subagent [{}] abandoned after {:.0f}s without progress", task_id, idle,
+            )
+        return abandoned
 
     def check_stalls(self, *, now: float | None = None) -> list[str]:
         """Marca ``stalled`` i subagent senza progresso da oltre la soglia.

@@ -35,11 +35,13 @@ from jenny.agent.tools.context import (
     bind_request_context,
     bind_turn_facts,
     bind_turn_id,
+    bind_turn_tools,
     current_turn_facts,
     current_turn_id,
     reset_request_context,
     reset_turn_facts,
     reset_turn_id,
+    reset_turn_tools,
     turn_facts_bound,
 )
 from jenny.agent.tools.file_state import FileStateStore, bind_file_states, reset_file_states
@@ -1766,6 +1768,9 @@ class AgentLoop(
             user_text=None, channel=channel, session_key=active_session_key,
             metadata=metadata,
         ))
+        # I tool di *questo* turno, per chi deve dire al modello cosa ha in mano
+        # (``my_tools``): la vista, non il registro del loop.
+        turn_tools_token = bind_turn_tools((tools or self.tools).tool_names)
         async def _on_context_overflow(new_window: int) -> None:
             """Called by the runner when a context_length error occurs.
 
@@ -1843,6 +1848,7 @@ class AgentLoop(
             peer_gate.reset(peer_gate_token)
             if turn_facts_token is not None:
                 reset_turn_facts(turn_facts_token)
+            reset_turn_tools(turn_tools_token)
             reset_turn_taint(turn_taint_token)
             reset_workspace_scope(workspace_token)
             reset_request_context(request_token)

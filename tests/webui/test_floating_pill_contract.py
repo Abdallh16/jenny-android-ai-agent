@@ -113,10 +113,14 @@ class TestSheStandsOnTop:
         e la tastiera, ma solo a chat aperta — parcheggiata la riga è quella a
         una riga, o salterebbe quando il composer compare."""
         source = _read()
-        body = _fun(source, "private fun parkTop(ctx: Context): Int")
+        # La riga del composer vive in `defaultParkTop` (08/12/2026): `parkTop`
+        # ci somma lo scorrimento sul bordo e lo tiene dentro lo schermo.
+        body = _fun(source, "private fun defaultParkTop(ctx: Context): Int")
         assert "expanded && pillHeightPx > 0" in body
         assert "chatBottomInsetPx" in body
         assert "FEET_RATIO" in body and "FEET_GAP_DP" in body
+        parked = _fun(source, "private fun parkTop(ctx: Context): Int")
+        assert "yOffset" in parked and "coerceIn" in parked
 
     def test_the_growing_pill_pushes_it_up(self):
         source = _read()

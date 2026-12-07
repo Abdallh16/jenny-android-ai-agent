@@ -308,3 +308,74 @@ class TestWatchdogTask:
         sm = _manager(tmp_path, stall_threshold_s=None)
         assert sm.stall_threshold_s == float(AgentDefaults().subagent_stall_threshold_seconds)
         assert sm.stall_threshold_s == 180.0
+
+
+# ---------------------------------------------------------------------------
+# _abandon_stalled: dopo la grazia, un piantato si molla
+# ---------------------------------------------------------------------------
+
+
+class TestAbandonStalled:
+    """Un aiutante piantato non resta vivo per sempre.
+
+    La marcatura non basta: finche' il task e' vivo conta come lavoro in corso
+    — la notifica «sta lavorando» che non se ne andava piu' con un app-builder
+    fermo, e uno slot del pool tenuto da nessuno (08/12/2026).
+    """
+
+    @pytest.mark.asyncio
+    async def test_a_stalled_helper_is_dropped_after_the_grace(self, tmp_path: Path):
+        sm = _manager(tmp_path, stall_threshold_s=60.0)
+        block = asyncio.Event()
+        _blocking_runner(sm, block)
+
+        await sm.spawn("slow work", session_key="s1")
+        task_id, status = next(iter(sm._task_statuses.items()))
+        status.last_progress_at = time.monotonic() - 300
+        sm.check_stalls()
+        assert status.state == "stalled"
+
+        # Oltre soglia + grazia: si molla.
+        status.last_progress_at = time.monotonic() - (60.0 + sm.STALL_GIVE_UP_S + 5)
+        assert sm._abandon_stalled() == [task_id]
+        await asyncio.sleep(0)
+        assert sm._running_tasks[task_id].done()
+        assert status.stop_reason == "abandoned_when_stalled"
+        # La provenienza e' il campo strutturato, come per lo shutdown: non e'
+        # l'utente che l'ha fermato, e il record lo deve dire.
+        assert status.cancel_reason == "stalled"
+
+        await _settle(sm)
+
+    @pytest.mark.asyncio
+    async def test_a_stalled_helper_inside_the_grace_is_left_alone(self, tmp_path: Path):
+        sm = _manager(tmp_path, stall_threshold_s=60.0)
+        block = asyncio.Event()
+        _blocking_runner(sm, block)
+
+        await sm.spawn("slow work", session_key="s1")
+        task_id, status = next(iter(sm._task_statuses.items()))
+        status.last_progress_at = time.monotonic() - 300
+        sm.check_stalls()
+
+        # Marcato da poco: la grazia non e' passata, resta vivo.
+        status.last_progress_at = time.monotonic() - (60.0 + 10)
+        assert sm._abandon_stalled() == []
+        assert not sm._running_tasks[task_id].done()
+
+        await _settle(sm, block)
+
+    @pytest.mark.asyncio
+    async def test_a_running_helper_is_never_abandoned(self, tmp_path: Path):
+        sm = _manager(tmp_path, stall_threshold_s=60.0)
+        block = asyncio.Event()
+        _blocking_runner(sm, block)
+
+        await sm.spawn("slow work", session_key="s1")
+        task_id, status = next(iter(sm._task_statuses.items()))
+        # Nessuna marcatura: e' solo lento, non piantato.
+        status.last_progress_at = time.monotonic() - 10_000
+        assert sm._abandon_stalled() == []
+        assert not sm._running_tasks[task_id].done()
+
+        await _settle(sm, block)

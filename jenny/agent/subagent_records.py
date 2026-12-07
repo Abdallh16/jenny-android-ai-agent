@@ -74,10 +74,16 @@ SUBAGENT_STATES = ("running", "done", "failed", "cancelled", "stalled", "budget"
 CANCEL_REASON_USER = "user"
 CANCEL_REASON_SUPERSEDED = "superseded"
 CANCEL_REASON_SHUTDOWN = "shutdown"
+# Piantato: nessun progresso per la soglia di stallo **piu'** il tempo di
+# grazia. Non e' l'utente che l'ha fermato, e non e' un errore: e' un aiutante
+# che non produce piu' niente, e che fino all'08/12/2026 restava vivo per
+# sempre contando come lavoro in corso.
+CANCEL_REASON_STALLED = "stalled"
 SUBAGENT_CANCEL_REASONS = (
     CANCEL_REASON_USER,
     CANCEL_REASON_SUPERSEDED,
     CANCEL_REASON_SHUTDOWN,
+    CANCEL_REASON_STALLED,
 )
 
 # ``stop_reason`` e ``result_summary`` per ogni provenienza. Non sono decorazione:
@@ -96,6 +102,13 @@ _CANCEL_PROVENANCE: dict[str, tuple[str, str]] = {
         "superseded_by_new_attempt",
         "This attempt was replaced by a newer attempt of the same job. Nothing to "
         "restart here: look at the latest attempt of this lineage.",
+    ),
+    CANCEL_REASON_STALLED: (
+        "abandoned_when_stalled",
+        "This subagent stopped making progress and was dropped after the grace "
+        "period, so its work is unfinished and was not refused. If the result is "
+        "still wanted, start it again (a new attempt can pick up its saved "
+        "conversation).",
     ),
     CANCEL_REASON_SHUTDOWN: (
         "cancelled_at_shutdown",

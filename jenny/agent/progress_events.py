@@ -89,6 +89,10 @@ TOOL_FAMILIES: dict[str, str] = {
             # tenersi una pagina sono tutte cose che lasciano un segno.
             "file_move", "file_copy", "file_delete", "file_mkdir", "save_page_text",
             "save_image",
+            # Un'azione dentro un'app dell'utente (una riga aggiunta, una
+            # spunta): lascia un segno come una scrittura, e senza questa riga
+            # finiva nel generico "busy" (08/12/2026).
+            "use_app",
         ),
         "write",
     ),

@@ -28,7 +28,12 @@ from typing import Any, Awaitable, Callable
 
 from jenny.agent.tools.base import Tool, tool_parameters
 from jenny.agent.tools.context import current_request_session_key
-from jenny.agent.tools.schema import ObjectSchema, StringSchema, tool_parameters_schema
+from jenny.agent.tools.schema import (
+    IntegerSchema,
+    ObjectSchema,
+    StringSchema,
+    tool_parameters_schema,
+)
 from jenny.security.workspace_access import (
     READONLY_TOOL_REFUSAL,
     current_turn_is_readonly,
@@ -114,6 +119,14 @@ _PARAMETERS = tool_parameters_schema(
     path=StringSchema("For edit: the file to change (app.json, run.py, AGENT.md, app/…). "
                       "For show: one file to read, numbered (of the version in progress "
                       "when there is one)."),
+    offset=IntegerSchema(
+        description="For show with path: the first line to read (1-based). Use it to reach "
+        "the part of a long file you mean to change.",
+        minimum=1,
+    ),
+    limit=IntegerSchema(
+        description="For show with path: how many lines to read from offset.", minimum=1,
+    ),
     key=StringSchema("For set: a dotted path in app.json, e.g. reader.net or reader.every."),
     value=StringSchema("For set: the new value as JSON (a list, a number, a string in quotes); "
                        "null removes the key."),
@@ -303,7 +316,10 @@ class AppTool(Tool):
         if action == "show":
             path = kw.get("path")
             if isinstance(path, str) and path.strip():
-                return self._show_file(workspace, slug, path.strip())
+                return self._show_file(
+                    workspace, slug, path.strip(),
+                    offset=kw.get("offset"), limit=kw.get("limit"),
+                )
             return self._show(workspace, slug)
         if action == "run":
             return await self._run(workspace, slug)
@@ -758,7 +774,17 @@ class AppTool(Tool):
     # non trovavano il testo da sostituire.
     _SHOW_FILE_MAX_CHARS = 60_000
 
-    def _show_file(self, workspace: Path, slug: str, path: str) -> str:
+    def _show_file(
+        self, workspace: Path, slug: str, path: str,
+        *, offset: Any = None, limit: Any = None,
+    ) -> str:
+        """Una finestra di righe di un file dell'app.
+
+        ``offset``/``limit`` ci sono dall'08/12/2026: prima si leggevano le
+        prime 60.000 lettere e basta, quindi su un file lungo il costruttore non
+        poteva *vedere* la riga da correggere e rifaceva il file intero a
+        memoria — che e' il modo in cui una correzione diventa un riscrittura.
+        """
         from jenny.apps import drafts
 
         parts = Path(path).parts
@@ -779,10 +805,36 @@ class AppTool(Tool):
             from jenny.board.micro import redact
 
             text = redact(text)
-        numbered = "\n".join(f"{i}| {line}" for i, line in enumerate(text.splitlines(), 1))
-        cut = len(numbered) > self._SHOW_FILE_MAX_CHARS
-        return (f"`{slug}` {path} ({whose}):\n{numbered[:self._SHOW_FILE_MAX_CHARS]}"
-                + ("\n… (cut: the file is longer)" if cut else ""))
+        lines = text.splitlines()
+        total = len(lines)
+        try:
+            start = max(1, int(offset or 1))
+        except (TypeError, ValueError):
+            return "`offset` is the first line to read, as a number (1 is the first line)."
+        try:
+            want = int(limit or 0)
+        except (TypeError, ValueError):
+            return "`limit` is how many lines to read, as a number."
+        if start > total:
+            return (f"`{slug}` {path} ({whose}) has {total} line(s): offset {start} is past "
+                    "the end.")
+        window = lines[start - 1:] if want <= 0 else lines[start - 1:start - 1 + want]
+        shown: list[str] = []
+        size = 0
+        last = start - 1
+        for i, line in enumerate(window, start):
+            piece = f"{i}| {line}"
+            # Il tetto resta, ma ora taglia a un confine di riga e dice da dove
+            # riprendere: una finestra che si può continuare, non un moncone.
+            if shown and size + len(piece) + 1 > self._SHOW_FILE_MAX_CHARS:
+                break
+            shown.append(piece)
+            size += len(piece) + 1
+            last = i
+        more = last < total
+        head = f"`{slug}` {path} ({whose}), lines {start}-{last} of {total}:"
+        return (head + "\n" + "\n".join(shown)
+                + (f"\n… more: action=show path={path} offset={last + 1}" if more else ""))
 
     def _draft_state(self, workspace: Path, slug: str, draft: Any) -> str:
         """A che punto e' una versione nuova, detto per chi deve decidere cosa fare."""
@@ -895,6 +947,12 @@ _BUILD_PARAMETERS = tool_parameters_schema(
     path=StringSchema("For edit: the file to change (app.json, run.py, AGENT.md, app/…). "
                       "For show: one file to read, numbered (of the version in progress "
                       "when there is one)."),
+    offset=IntegerSchema(
+        description="For show with path: the first line to read (1-based).", minimum=1,
+    ),
+    limit=IntegerSchema(
+        description="For show with path: how many lines to read from offset.", minimum=1,
+    ),
     old=StringSchema("For edit: the exact text to replace (must occur once)."),
     new=StringSchema("For edit: the replacement text."),
     key=StringSchema("For set: a dotted path in app.json, e.g. reader.net or reader.every."),

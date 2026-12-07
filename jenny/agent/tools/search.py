@@ -388,6 +388,20 @@ class GrepTool(_SearchTool):
     def read_only(self) -> bool:
         return True
 
+    def cast_params(self, params: dict[str, Any]) -> dict[str, Any]:
+        """``content`` diventa ``files_with_matches`` prima della validazione.
+
+        In modalita' orchestratore lo schema non ha ``content``, e la
+        validazione rifiuta un valore fuori enum **prima** che ``execute`` possa
+        correggerlo: la frase del prompt («chiedi content e ti do i percorsi»)
+        era vera nel codice e falsa per il modello, che riceveva un errore. La
+        conversione va fatta qui, dove si passa sempre (08/12/2026).
+        """
+        if self._index_only and isinstance(params, dict):
+            if str(params.get("output_mode") or "") == "content":
+                params = {**params, "output_mode": "files_with_matches"}
+        return super().cast_params(params)
+
     @property
     def parameters(self) -> dict[str, Any]:
         schema = self._full_parameters()

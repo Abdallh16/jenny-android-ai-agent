@@ -62,35 +62,121 @@ def list_drafts(workspace: Path) -> list[str]:
     return sorted(p.name for p in root.iterdir() if p.is_dir() and SLUG_RE.match(p.name))
 
 
+def _staged(dst: Path, suffix: str) -> Path:
+    """Il fratello nascosto di un'app: ``.timer.new`` / ``.timer.old``.
+
+    Col punto davanti, perché ``scan_apps`` salta le cartelle che cominciano
+    con un punto: una versione a metà non è un'app e non deve comparire.
+    """
+    return dst.with_name("." + dst.name + suffix)
+
+
+def repair_interrupted_promotions(workspace: Path) -> list[str]:
+    """Rimette a posto un'app rimasta in mezzo ai due scambi.
+
+    Fra ``os.replace(dst, backup)`` e ``os.replace(staging, dst)`` ci sono
+    microsecondi: se il processo muore lì, l'app non c'è più e la sua versione
+    buona è in ``.<slug>.old``. Si rimette quella invece di lasciare l'app
+    sparita fino alla prossima pubblicazione. Non solleva mai: la chiama la
+    scansione delle app, che non deve poter fallire per una cartella strana.
+    """
+    apps_root = Path(workspace) / "apps"
+    try:
+        entries = list(apps_root.iterdir())
+    except OSError:
+        return []
+    repaired: list[str] = []
+    for entry in entries:
+        name = entry.name
+        if not (name.startswith(".") and name.endswith(".old")):
+            continue
+        slug = name[1:-len(".old")]
+        live = app_dir(workspace, slug)
+        if live.exists():
+            continue
+        try:
+            os.replace(entry, live)
+        except OSError:
+            continue
+        repaired.append(slug)
+    return repaired
+
+
 def promote_draft(workspace: Path, slug: str) -> Path:
     """La bozza diventa l'app. Il codice si sostituisce; i dati restano.
 
     Un'app nuova prende tutta la cartella della bozza, dati compresi (la prima
     lettura vera). Una che c'era tiene i suoi ``data/``: una correzione non
     deve cancellare quel che hai scritto.
+
+    **Prima si compone, poi si scambia.** Fino all'08/12/2026 i file si
+    scrivevano dentro l'app viva uno per uno, ``app.json`` per primo: un
+    processo ucciso a metà lasciava l'app col manifest nuovo e la schermata
+    vecchia, o mezza. Qui la versione nuova si costruisce accanto
+    (``.<slug>.new``) e prende il posto della vecchia con due ``os.replace``:
+    resta una finestra di microsecondi in cui la cartella non c'è — e
+    :func:`repair_interrupted_promotions` la ricuce al primo sguardo — ma non
+    esiste un istante in cui l'albero è misto.
     """
     _check_slug(slug)
     src = draft_dir(workspace, slug)
     if not (src / "app.json").is_file():
         raise FileNotFoundError(f"no draft for '{slug}'")
     dst = app_dir(workspace, slug)
+    staging = _staged(dst, ".new")
+    backup = _staged(dst, ".old")
+    # Un processo morto fra i due scambi lascia la vecchia in `.old`: si
+    # rimetta prima di decidere se l'app esiste.
+    if not dst.exists() and backup.exists():
+        os.replace(backup, dst)
     if not dst.exists():
         dst.parent.mkdir(parents=True, exist_ok=True)
         os.replace(src, dst)
         return dst
-    for name in (*CODE_FILES, "AGENT.md"):
-        target = dst / name
-        if (src / name).is_file():
-            target.write_bytes((src / name).read_bytes())
-        elif name == "run.py" and target.exists():
-            target.unlink()
-    for sub in CODE_DIRS:
-        if (dst / sub).exists():
-            shutil.rmtree(dst / sub)
-        if (src / sub).is_dir():
-            _copy_dir(src / sub, dst / sub)
+    for leftover in (staging, backup):
+        if leftover.exists():
+            shutil.rmtree(leftover)
+    try:
+        staging.mkdir(parents=True)
+        # Tutto ciò che non è codice si porta dietro: i dati dell'app sono
+        # suoi, e una correzione non li tocca.
+        for entry in dst.iterdir():
+            if entry.name in (*CODE_FILES, "AGENT.md", *CODE_DIRS):
+                continue
+            _copy_any(entry, staging / entry.name)
+        # Il codice nuovo. **`app.json` per ultimo**: è il file che dice che
+        # questa è la versione nuova, e finché non c'è il resto non conta.
+        for name in ("run.py", "AGENT.md"):
+            if (src / name).is_file():
+                (staging / name).write_bytes((src / name).read_bytes())
+        for sub in CODE_DIRS:
+            if (src / sub).is_dir():
+                _copy_dir(src / sub, staging / sub)
+        (staging / "app.json").write_bytes((src / "app.json").read_bytes())
+        os.replace(dst, backup)
+        try:
+            os.replace(staging, dst)
+        except OSError:
+            # La vecchia torna al suo posto: meglio la versione di prima che
+            # nessuna versione.
+            os.replace(backup, dst)
+            raise
+        shutil.rmtree(backup)
+    except BaseException:
+        shutil.rmtree(staging, ignore_errors=True)
+        raise
     shutil.rmtree(src)
     return dst
+
+
+def _copy_any(src: Path, dst: Path) -> None:
+    """Copia un file o una cartella, senza ``copystat`` (v. :func:`_copy_dir`)."""
+    if src.is_symlink():
+        return
+    if src.is_dir():
+        _copy_dir(src, dst)
+    else:
+        dst.write_bytes(src.read_bytes())
 
 
 def _copy_dir(src: Path, dst: Path) -> None:

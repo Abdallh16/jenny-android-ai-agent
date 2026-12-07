@@ -630,3 +630,33 @@ async def test_undoing_the_builder_puts_the_published_app_back(personal: Path) -
              for p in live.rglob("*") if p.is_file()}
     assert after == before
     assert not (ws / "apps" / ".drafts" / "portafoglio").exists()
+
+
+async def test_show_reads_a_window_of_a_long_file(personal: Path) -> None:
+    """Un file lungo si legge a finestre.
+
+    Fino all'08/12/2026 ``show path`` dava le prime 60.000 lettere e nient'altro:
+    su un file lungo il costruttore non poteva vedere la riga da correggere, e
+    rifaceva il file intero a memoria — una correzione diventava una
+    riscrittura. ``offset``/``limit`` sono la finestra, e la risposta dice
+    sempre da dove continuare.
+    """
+    body = "\n".join(f"riga {i}" for i in range(1, 201))
+    await AppTool().execute(action="draft", slug="portafoglio", files={
+        "app.json": json.dumps(PORTAFOGLIO), "run.py": SUM, "app/index.html": body})
+    b = _builder("unified:default")
+    out = await b.execute(action="show", slug="portafoglio", path="app/index.html",
+                          offset=100, limit=5)
+    assert "lines 100-104 of 200" in out, out
+    assert "100| riga 100" in out and "104| riga 104" in out
+    assert "riga 99" not in out and "riga 105" not in out
+    assert "offset=105" in out, out
+    # Senza limit si arriva in fondo, e la finestra dopo non c'e' piu'.
+    tail = await b.execute(action="show", slug="portafoglio", path="app/index.html",
+                           offset=196)
+    assert "196| riga 196" in tail and "200| riga 200" in tail
+    assert "more:" not in tail, tail
+    # Un offset oltre la fine lo dice invece di tornare vuoto.
+    past = await b.execute(action="show", slug="portafoglio", path="app/index.html",
+                           offset=500)
+    assert "has 200 line(s)" in past and "past the end" in past, past

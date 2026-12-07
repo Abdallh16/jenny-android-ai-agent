@@ -63,4 +63,6 @@ def test_the_events_carry_it() -> None:
     ctx.tool_events = [{"status": "ok"}]
     assert build_tool_event_finish_payloads(ctx)[0]["family"] == "search"
     assert tool_family("app_todo_add") == "busy"
+    # Un'azione dentro un'app dell'utente lascia un segno: non e' "busy".
+    assert tool_family("use_app") == "write"
     assert tool_family(None) == "busy"

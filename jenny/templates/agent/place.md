@@ -52,8 +52,12 @@ Rewriting, merging or reorganising several pages is a `notebook-editor`'s job.
 
 A close is silent. Asked what it changed, or to put a page back as it was: the text from before
 is in `raw/replaced/<YYYYMMDD>.md` here. Read it, then `page`.
-{% endif %}{# The researcher's web tools share web_search's switch, so has('web_search') says it can work. #}
-{% if place_kind == "notebook" and has is defined and has('spawn') and has('web_search') %}
+{% endif %}{# Il ricercatore legge il web per mestiere: che `web_search` non sia in *questo*
+   scope non dice niente su di lui — l'orchestratore non ce l'ha mai, e con
+   `has('web_search')` il quaderno finiva nel ramo che dice che la ricerca e'
+   impossibile (08/12/2026). Decide `has('spawn')`: se si puo' lanciare un
+   aiutante, il ricercatore e' fra i suoi. #}
+{% if place_kind == "notebook" and has is defined and has('spawn') %}
 
 **Notebook first; when it is not enough, go and look.** A question the pages answer gets no web
 search. When they fall short — a fact missing, a topic no page covers — spawn a `researcher` with

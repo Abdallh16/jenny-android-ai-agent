@@ -148,6 +148,35 @@ class TurnFacts:
         return "\n".join((*self.before, *self.user_texts))
 
 
+_CURRENT_TURN_TOOLS: ContextVar[tuple[str, ...] | None] = ContextVar(
+    "jenny_turn_tools",
+    default=None,
+)
+
+
+def bind_turn_tools(names: "Any") -> "Token[tuple[str, ...] | None]":
+    """Lega i nomi dei tool **di questo turno** al task che lo esegue.
+
+    Il registro del loop e' uno e condiviso fra sessioni; la vista di un turno
+    no (``ToolRegistryView``: in un quaderno 23 strumenti su 42 erano azioni di
+    app posate altrove). Un tool che deve dire al modello che cosa ha davvero in
+    mano — ``my_tools`` — legge da qui, non dal registro: il 07/12/2026
+    elencava 42 tool in una chat dove 19 erano nascosti, e il modello li
+    prometteva all'utente. ContextVar e non attributo sull'istanza: i turni
+    concorrenti girano in task diversi e non si vedono.
+    """
+    return _CURRENT_TURN_TOOLS.set(tuple(names or ()))
+
+
+def reset_turn_tools(token: "Token[tuple[str, ...] | None]") -> None:
+    _CURRENT_TURN_TOOLS.reset(token)
+
+
+def current_turn_tools() -> tuple[str, ...] | None:
+    """I nomi dei tool del turno in corso, o ``None`` fuori da un turno."""
+    return _CURRENT_TURN_TOOLS.get()
+
+
 _CURRENT_TURN_FACTS: ContextVar[TurnFacts | None] = ContextVar(
     "jenny_tool_turn_facts",
     default=None,
