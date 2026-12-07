@@ -168,13 +168,29 @@ def test_absorbing_uimode_is_safe_because_nothing_native_follows_it() -> None:
     assert non_vendor_css == [], f"prefers-color-scheme in {non_vendor_css}"
 
 
-def test_absorbing_locale_is_safe_because_the_layout_has_no_string_resources() -> None:
-    """Stessa condizione per ``locale``: il layout nativo scrive le sue sei
-    stringhe in chiaro e non referenzia nessun ``@string``, quindi non c'è niente
-    da ri-risolvere al cambio lingua. La WebUI ha la sua i18n, con selettore
-    dedicato in Impostazioni.
+def test_absorbing_locale_is_safe_because_the_shell_rereads_its_strings() -> None:
+    """Stessa condizione per ``locale``, ma la sicurezza ora viene da un ramo.
+
+    Fino all'08/12/2026 il layout scriveva le sue sei stringhe in chiaro e non
+    referenziava nessun ``@string``: assorbire il cambio di lingua era sicuro
+    perche' non c'era niente da ri-risolvere — e per la stessa ragione la
+    schermata di avvio restava inglese su un telefono arabo. Ora sono risorse
+    (``test_android_shell_text_is_translatable.py``), quindi il prezzo e' che
+    chi assorbe il cambio deve rileggerle: ``MainActivity.onConfigurationChanged``.
     """
-    assert "@string/" not in LAYOUT.read_text(encoding="utf-8")
+    layout = LAYOUT.read_text(encoding="utf-8")
+    assert "@string/" in layout
+    activity = (ANDROID / "java" / "com" / "flagdizero" / "jenny" / "MainActivity.kt").read_text(
+        encoding="utf-8"
+    )
+    assert "override fun onConfigurationChanged" in activity
+    for view, text in (
+        ("loading_text", "loading_text"),
+        ("error_title", "error_title"),
+        ("error_text", "error_text"),
+        ("retry_button", "retry_label"),
+    ):
+        assert f"R.id.{view}" in activity and f"R.string.{text}" in activity, view
 
 
 # ── N12 · dimensione carattere ────────────────────────────────────────────────

@@ -1308,6 +1308,25 @@ class MainActivity : AppCompatActivity() {
         webView?.onPause()
     }
 
+    /**
+     * Il cambio di lingua non ricrea l'attivita' (il manifest assorbe `locale` e
+     * `layoutDirection`), quindi le stringhe gia' gonfiate resterebbero quelle
+     * di prima: la schermata di avvio continuerebbe a dire «Loading...» su un
+     * telefono passato all'arabo. Qui si rileggono le quattro frasi del guscio
+     * dalle risorse — la WebView ha la sua i18n e non c'entra.
+     *
+     * Il layout scriveva quelle frasi in chiaro proprio per non avere niente da
+     * ri-risolvere (08/12/2026: era il motivo per cui non erano traducibili).
+     * Ora sono risorse, e questo ramo e' il prezzo di averle tradotte.
+     */
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        findViewById<TextView>(R.id.loading_text)?.setText(R.string.loading_text)
+        findViewById<TextView>(R.id.error_title)?.setText(R.string.error_title)
+        findViewById<TextView>(R.id.error_text)?.setText(R.string.error_text)
+        findViewById<Button>(R.id.retry_button)?.setText(R.string.retry_label)
+    }
+
     override fun onResume() {
         super.onResume()
         isInForeground = true
