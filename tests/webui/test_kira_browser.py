@@ -291,7 +291,9 @@ def test_a_browser_failure_is_never_a_reason_to_switch_to_chrome() -> None:
     ragione» per passare ai `chrome_*`, e lei offriva Chrome quando un click
     falliva. Il browser di Kira e' la superficie: un errore si dice, con la sua
     ragione, e si riprova dentro la stessa sessione."""
-    text = _contract({"browser_open", "browser_snapshot", "chrome_open"})
+    # `web_fetch` c'e' perche' la sezione dei due browser vive dentro il blocco
+    # del web: senza, il contratto non la rende affatto.
+    text = _contract({"browser_open", "browser_snapshot", "chrome_open", "web_fetch"})
     flat = " ".join(text.split())
     assert "A `chrome_*` or `browser_*` error that says so is a reason" not in flat
     assert "A failure inside Kira's browser is never a reason to switch" in flat
