@@ -158,14 +158,6 @@ export function applyMascotSide() {
   // solleva vorrebbe dire nessuna mascotte.
   const side = mascotSide();
   document.documentElement.setAttribute?.('data-jenny-side', side);
-  // La flottante e' la stessa persona: senza questa riga il bordo vale solo
-  // per la Jenny dentro la casa, e chi guarda l'overlay risponde «ancora non
-  // va a sinistra». Fuori dall'APK il ponte non c'e' e non succede niente.
-  try {
-    window.JennyNative?.setMascotSide?.(side);
-  } catch (_) {
-    /* ponte assente */
-  }
 }
 
 export function mascotSize() {

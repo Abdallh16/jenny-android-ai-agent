@@ -9,7 +9,7 @@ dei buchi, e un campo rinominato la lascerebbe muta senza rompere niente.
 
 La copy sta nei file i18n e la catena di Intent OEM in ``MainActivity.kt``:
 entrambe sono asserzioni sul sorgente, nello stile di
-``test_mascot_side_contract.py`` — la WebUI non ha un runner JS con DOM.
+``test_mascot_chat_port_client.py`` — la WebUI non ha un runner JS con DOM.
 """
 
 from __future__ import annotations

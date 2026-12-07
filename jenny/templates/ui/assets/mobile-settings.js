@@ -12,7 +12,6 @@ import { PeersPanel, peersSummary } from './mobile-peers.js';
 import { takeNativePairLink, takeStashedPairLink, watchPairLinks } from './shared/peer-link.js';
 import { getProviderBrand } from './shared/provider-brand.js';
 import { botName } from './shared/bot-name.js';
-import { mascotSide, setMascotSide } from './shared/mascot.js';
 import { DEFAULT_API_BASE, NO_AUTOCORRECT, normalizeApiBase } from './shared/api-base.js';
 import {
   BatteryExemptionCard,
@@ -94,7 +93,7 @@ export const DRAWERS = {
     sections: ['whoThinks', 'parameters', 'battery', 'system'],
   },
   hands: {
-    sections: ['webSearch', 'position', 'ssh', 'telegram', 'remote', 'peers', 'homeNet', 'skill', 'behaviour', 'scheduling', 'mascot', 'activity', 'browser', 'gateway', 'mcp'],
+    sections: ['webSearch', 'position', 'ssh', 'telegram', 'remote', 'peers', 'homeNet', 'skill', 'behaviour', 'scheduling', 'activity', 'browser', 'gateway', 'mcp'],
   },
   /* In Memoria «file» e' l'**ultima**, e non e' un dettaglio d'ordine: da
      quando quella scheda contiene l'esploratore vero la sua altezza dipende da
@@ -390,7 +389,6 @@ export class SettingsController {
       system: () => this._group('system', i18n.t('settings.system'), this._renderSystem(d)),
       // Mani
       webSearch: () => this._group('webSearch', i18n.t('settings.webSearch'), this._renderWebSearch(d)),
-      mascot: () => this._group('mascot', i18n.t('settings.mascot.title'), this._renderMascotSide()),
       behaviour: () => this._group('behaviour', i18n.t('settings.behaviour.title'), this._renderBehaviour()),
       activity: () => this._group('activity', i18n.t('settings.activity.title'), this._renderActivity()),
       browser: () => this._group('browser', i18n.t('settings.browser.title'), this._renderBrowser()),
@@ -1640,24 +1638,6 @@ export class SettingsController {
         this._loadHomeSwitch();
       });
     }
-  }
-
-  /* Dove sta lei. Non e' un capriccio: dal bordo destro copriva la riga delle
-     azioni dell'ultima bolla (Copia), che ora ha comunque la sua fascia
-     riservata in fondo alla chat. La scelta e' del telefono, non del server:
-     vive in `localStorage` (shared/mascot.js), come la taglia. */
-  _renderMascotSide() {
-    const side = mascotSide();
-    const btn = (value, label) => `<button type="button" class="settings-seg-btn${
-      side === value ? ' is-on' : ''}" data-mascot-side="${value}">${label}</button>`;
-    return `<div class="settings-field">
-        <span class="settings-label">${i18n.t('settings.mascot.side')}</span>
-        <div class="settings-seg" role="group" aria-label="${i18n.t('settings.mascot.side')}">${
-          btn('right', i18n.t('settings.mascot.right'))}${
-          btn('left', i18n.t('settings.mascot.left'))}</div>
-      </div>
-      <p class="settings-hint" style="margin:6px 0 0;font-size:12px;color:var(--text-faint)">${
-        i18n.t('settings.mascot.sideHint')}</p>`;
   }
 
   _renderGateway() {
@@ -3307,11 +3287,6 @@ export class SettingsController {
     if (this.contentEl.querySelector('#activity-list')) this._loadActivity();
     if (this.contentEl.querySelector('#home-all-files')) this._loadHomeSwitch();
 
-    for (const btn of this.contentEl.querySelectorAll('[data-mascot-side]')) {
-      btn.addEventListener('click', () => {
-        if (setMascotSide(btn.dataset.mascotSide) === mascotSide()) this.render();
-      });
-    }
     // Active config fields → auto-save on change
     for (const key of ['max_tokens', 'temperature', 'reasoning_effort', 'main_reasoning_effort',
       'context_window_tokens']) {

@@ -94,13 +94,23 @@ class SaveImageTool(Tool):
 
     async def _page_images(self) -> dict[str, Any] | str:
         """Le immagini della pagina aperta, o la frase che dice perche' no."""
-        from jenny.agent.tools.browser import _call
+        from jenny.agent.tools.browser import _call, _state
 
+        # **La pagina, prima del ponte.** Senza questa riga `_call` costruisce
+        # una WebView nuova e vuota (`browser.py::_get_browser`), `images()`
+        # legge `document.images` di `about:blank` e torna `[]`: il modello
+        # riceveva «nessuna immagine su questa pagina» e concludeva che le sue
+        # immagini dal web non si possono prendere (detto l'08/12/2026, ed e'
+        # esattamente la frase con cui ha rifiutato). La frase qui sotto invece
+        # nomina il passo che manca.
+        no_page = (
+            "Error: no page is open in Kira's browser. Call `browser_open` on the page "
+            "first, or pass the image's own address with `url`."
+        )
         if self._android is None:
-            return (
-                "Error: no page is open — there is no browser here. Pass the image's own "
-                "address with `url`, or open the page first."
-            )
+            return no_page
+        if _state(self._owner).instance is None:
+            return no_page
         browser_cfg = getattr(self._cfg, "browser", None)
         timeout = int(getattr(browser_cfg, "timeout", 30) or 30)
         engine = str(getattr(browser_cfg, "engine", "v2") or "v2")

@@ -46,10 +46,8 @@
     'setGestureExclusion',
     'setLauncherUsage',
     'setMascotSize',
-    /* `setMascotSide`: il bordo della mascotte flottante, lo stesso
-       `data-jenny-side` della casa (`shared/mascot.js`). Senza, l'impostazione
-       spostava solo la Jenny dentro la SPA. */
-    'setMascotSide',
+    /* `setMascotSide` e' uscito il 08/12/2026: il lato non e' piu' una scelta,
+       lo decide il dito che lascia la mascotte (v. FloatingOverlayController). */
     'setFloatingPalette',
     'setFloatingBubble',
     'chatOpened',

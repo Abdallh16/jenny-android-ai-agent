@@ -80,6 +80,10 @@ class MainActivity : AppCompatActivity() {
         // Il path — e SOLO quel path — che serve la SPA. Vedi isInternalGatewayUrl():
         // il confronto è per uguaglianza, non per prefisso.
         private const val GATEWAY_PATH = "/html-mobile/"
+
+        /** Le preferenze della WebView: solo la versione con cui la pagina e' partita. */
+        private const val WEBUI_PREFS = "kira_webui"
+        private const val WEBUI_LAST_VERSION = "loaded_version"
         private const val GATEWAY_URL = "http://${GATEWAY_HOST}:${GATEWAY_PORT}${GATEWAY_PATH}"
         // L'origine della SPA, nella forma che vogliono le regole di
         // addWebMessageListener (schema://host:porta, niente path). La vista
@@ -1614,6 +1618,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         Log.i(TAG, "Waiting for gateway on $GATEWAY_URL ...")
+        clearCacheOnNewVersion(wv)
         wv.loadUrl(resolvedGatewayUrl)
     }
 
@@ -1997,7 +2002,6 @@ class MainActivity : AppCompatActivity() {
             "getLauncherUsage" -> getLauncherUsage()
             "setLauncherUsage" -> setLauncherUsage(a.getString(0)).let { null }
             "setMascotSize" -> setMascotSize(a.getInt(0), a.getDouble(1)).let { null }
-            "setMascotSide" -> setMascotSide(a.getString(0)).let { null }
             "setFloatingPalette" -> setFloatingPalette(
                 a.getString(0), a.getString(1), a.getString(2),
                 a.getString(3), a.getString(4), a.getString(5)
@@ -2148,9 +2152,6 @@ class MainActivity : AppCompatActivity() {
          * altre app, e che è la più visibile delle due — restava al bordo
          * destro qualunque cosa dicesse l'impostazione.
          */
-        fun setMascotSide(side: String) {
-            FloatingOverlayController.setMascotSide(side)
-        }
 
         /**
          * I colori del tema attivo per la finestra flottante.
@@ -2814,6 +2815,32 @@ class MainActivity : AppCompatActivity() {
         lastSpaRecoveryAt = now
         Log.w(TAG, "Back press found no SPA in the WebView, reloading the gateway URL")
         wv.loadUrl(resolvedGatewayUrl)
+    }
+
+    /**
+     * Butta la cache della WebUI quando l'APK e' cambiato.
+     *
+     * **Perche'.** La WebView tiene in cache i file della SPA, e una pagina gia'
+     * aperta continua a eseguire il JS che ha caricato: dopo un aggiornamento
+     * l'app sembrava identica a prima — «l'Invio manda ancora», «la versione e'
+     * 2.1.0» (08/12/2026), con l'APK giusto installato. L'aggiornamento si
+     * riconosce dal `versionName` dell'APK: diverso da quello con cui la pagina
+     * e' partita l'ultima volta, e la cache si butta una volta sola.
+     */
+    private fun clearCacheOnNewVersion(wv: WebView) {
+        val name = try {
+            packageManager.getPackageInfo(packageName, 0).versionName ?: ""
+        } catch (e: Exception) {
+            Log.w(TAG, "Could not read the installed versionName: ${e.javaClass.simpleName}")
+            ""
+        }
+        if (name.isEmpty()) return
+        val prefs = getSharedPreferences(WEBUI_PREFS, MODE_PRIVATE)
+        val last = prefs.getString(WEBUI_LAST_VERSION, null)
+        if (last == name) return
+        wv.clearCache(true)
+        prefs.edit().putString(WEBUI_LAST_VERSION, name).apply()
+        Log.i(TAG, "WebUI cache cleared after an update: $last -> $name")
     }
 
     private fun scheduleRetry() {

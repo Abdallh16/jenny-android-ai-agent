@@ -105,7 +105,16 @@ def _version_payload() -> dict[str, Any]:
     sempre presente. La pagina impostazioni non è il posto dove un updater rotto
     può togliere all'utente anche il resto.
     """
-    payload: dict[str, Any] = {"current": __version__, **_UPDATE_DEFAULTS}
+    # La versione che si mostra e' quella dell'APK installato, non il letterale
+    # del pacchetto Python: su Android ``__version__`` non ha nessuna delle due
+    # fonti vere e vale «2.1.0», che su una build ``2.1.0-kira8`` e' una bugia
+    # (08/12/2026). Fuori da Android resta ``__version__``, che li' e' vera.
+    from jenny.runtime import update_check as _versions
+
+    payload: dict[str, Any] = {
+        "current": _versions.installed_version_name() or __version__,
+        **_UPDATE_DEFAULTS,
+    }
     try:
         from jenny.runtime import update_check
 

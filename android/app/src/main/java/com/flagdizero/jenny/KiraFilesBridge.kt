@@ -74,14 +74,14 @@ class KiraFilesBridge(private val context: Context) {
         val uri: Uri = inserted ?: return "Error: the phone refused a file in $where."
         return try {
             resolver.openOutputStream(uri)?.use { out -> src.inputStream().use { it.copyTo(out) } }
-                ?: return "Error: could not write into ${folder()}."
+                ?: return "Error: could not write into $where."
             values.clear()
             values.put(MediaStore.MediaColumns.IS_PENDING, 0)
             resolver.update(uri, values, null, null)
             "Saved to $where/$display (${src.length()} bytes). The user can open it in any file manager."
         } catch (e: Exception) {
             try { resolver.delete(uri, null, null) } catch (_: Exception) { }
-            "Error: could not write into ${folder()}: ${e.javaClass.simpleName}"
+            "Error: could not write into $where: ${e.javaClass.simpleName}"
         }
     }
 

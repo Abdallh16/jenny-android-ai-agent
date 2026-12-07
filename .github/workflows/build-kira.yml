@@ -74,19 +74,19 @@ jobs:
           "$BT/apksigner" verify --verbose --print-certs "$APK"
           "$BT/aapt2" dump badging "$APK" | grep -E "package:|sdkVersion|native-code|application-label:"
           unzip -l "$APK" | grep -oE "lib/[a-z0-9_-]+/" | sort | uniq -c
-          cp "$APK" kira-2.1.0-kira8-armv7.apk
-          sha256sum kira-2.1.0-kira8-armv7.apk | tee kira.sha256
+          cp "$APK" kira-2.1.0-kira9-armv7.apk
+          sha256sum kira-2.1.0-kira9-armv7.apk | tee kira.sha256
       - uses: actions/upload-artifact@v4
         with:
           name: kira-armv7
           path: |
-            kira-2.1.0-kira8-armv7.apk
+            kira-2.1.0-kira9-armv7.apk
             kira.sha256
       - name: Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release delete v2.1.0-kira8 --yes --cleanup-tag 2>/dev/null || true
-          gh release create v2.1.0-kira8 kira-2.1.0-kira8-armv7.apk kira.sha256 --target "$GITHUB_SHA" \
-            --title "Kira 2.1.0-kira8 (armeabi-v7a)" \
+          gh release delete v2.1.0-kira9 --yes --cleanup-tag 2>/dev/null || true
+          gh release create v2.1.0-kira9 kira-2.1.0-kira9-armv7.apk kira.sha256 --target "$GITHUB_SHA" \
+            --title "Kira 2.1.0-kira9 (armeabi-v7a)" \
             --notes "Kira: a modified build of Jenny v2.1.0 (AGPL-3.0) with extra tools. Kira's own in-app browser (browser_*), Chrome tools (chrome_*), MCP with OAuth, browser watch and copy, a visible Download/Kira folder, Arabic interface with RTL, and a sleep-when-idle background lifecycle. This build closes the gap where the file tools (move, copy, delete, mkdir, save_page_text) could write during a read-only turn and outside the turn journal: they now ask the same write gate as every other tool, so they are journalled and a read-only turn cannot touch his files. All-files access now exists on Android 10 too, through the storage permission with legacy external storage, one Settings row that names the mechanism the device actually uses, off by default, with the warning that turning it on lets every tool reach his files. The system prompt was trimmed back under its ceiling without adding text to it. Package com.abdallah.pocketagent with the same signing key as Pocket Agent, so it updates over it and keeps its data. See MODIFICATIONS.md. Not affiliated with flagDiZero."

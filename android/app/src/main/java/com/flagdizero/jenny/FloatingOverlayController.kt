@@ -377,6 +377,8 @@ object FloatingOverlayController {
     /** Il bordo scelto in Impostazioni, nella stessa forma dello
      *  `data-jenny-side` della casa: `left` o `right`. */
     private const val PREF_SIDE = "mascot_side"
+    /** Lo scarto dal bordo quando e' parcheggiata: la bolla resta tutta dentro. */
+    private const val EDGE_MARGIN_DP = 6
 
     /** ...e i colori del tema, nella stessa forma: sei interi separati da
      *  virgola, nell'ordine di [Palette]. */
@@ -660,6 +662,9 @@ object FloatingOverlayController {
 
     /** Dove sta la maniglia da ferma: segue il riquadro (v. `placeColumn`). */
     private var gripX = 0
+
+    /** Dove il dito ha lasciato la mascotte: e' da qui che nasce il lato. */
+    private var dropX = 0f
     private var gripY = 0
 
     /** Dove il dito ha toccato per ultimo, in coordinate schermo. */
@@ -872,36 +877,6 @@ object FloatingOverlayController {
         return Palette(parts[0]!!, parts[1]!!, parts[2]!!, parts[3]!!, parts[4]!!, parts[5]!!)
     }
 
-    /**
-     * Il bordo scelto in Impostazioni, per la mascotte flottante.
-     *
-     * Stessa forma di [setMascotSize]: si può chiamare da qualunque thread e a
-     * finestra non montata, perché il valore si ricorda e vale al prossimo
-     * montaggio. Se la finestra c'è, si sposta subito — un'impostazione che
-     * vale «al prossimo avvio» è quella che l'utente segnala come rotta.
-     */
-    fun setMascotSide(side: String) {
-        val left = side == "left"
-        main.post {
-            if (left == mascotOnLeft) return@post
-            mascotOnLeft = left
-            appContext?.let { ctx ->
-                prefs(ctx).edit()
-                    .putString(PREF_SIDE, if (left) "left" else "right").apply()
-                mascotWinParams?.let { lp ->
-                    lp.x = parkX(ctx)
-                    mascotWin?.let { win ->
-                        try {
-                            windowManager?.updateViewLayout(win, lp)
-                        } catch (e: Exception) {
-                            Log.w(TAG, "Floating mascot: cannot move to the left border", e)
-                        }
-                    }
-                }
-                Log.i(TAG, "Mascot side set to ${if (left) "left" else "right"}")
-            }
-        }
-    }
 
     /**
      * La bolla dell'utente del tema attivo, spinta dalla **WebUI** in JSON (v.
@@ -2635,6 +2610,7 @@ object FloatingOverlayController {
                 }
                 MotionEvent.ACTION_UP -> {
                     if (grabbed) {
+                        dropX = event.rawX
                         tracker?.computeCurrentVelocity(1000)
                         flight?.release(tracker?.xVelocity ?: 0f, tracker?.yVelocity ?: 0f)
                     } else {
@@ -2649,6 +2625,7 @@ object FloatingOverlayController {
                 }
                 MotionEvent.ACTION_CANCEL -> {
                     if (grabbed) {
+                        dropX = event.rawX
                         flight?.release(0f, 0f)
                     } else if (!expanded) {
                         // Il sistema si è preso il gesto (un bordo, una
@@ -2840,6 +2817,17 @@ object FloatingOverlayController {
      *  il passaggio alla finestra piccola non la sposta di un pixel. */
     private fun endFlight(ctx: Context) {
         flight = null
+        // **Il lato lo decide il dito.** Dove l'ha lasciata, non un'impostazione:
+        // meta' schermo a sinistra parcheggia a sinistra, meta' a destra a
+        // destra. Il posto si ricorda (nessuna voce nelle Impostazioni, ma
+        // riaprendo l'app la si ritrova dov'era).
+        val size = mascotSize(ctx)
+        val landedLeft = dropX + size / 2f < screenWidth(ctx) / 2f
+        if (landedLeft != mascotOnLeft) {
+            mascotOnLeft = landedLeft
+            prefs(ctx).edit()
+                .putString(PREF_SIDE, if (landedLeft) "left" else "right").apply()
+        }
         saveMascotSize(ctx)
         syncFace()
         // La camminata finisce esattamente sull'ancoraggio docked: la maniglia
@@ -3159,12 +3147,12 @@ object FloatingOverlayController {
             val cap = dp(ctx, BAR_PAD_DP) + dp(ctx, SEND_DP) / 2
             return pillLeft + pillW - cap - (size * AXIS_RATIO).toInt()
         }
-        val hidden = (size * DOCKED_OUT_RATIO).toInt()
-        val right = width - size + hidden
-        // Lo stesso scarto dal bordo, dall'altra parte: -hidden. Specchiare qui
-        // e non nei due rami vuol dire che la bolla in chat si specchia con lei
-        // invece di avere una seconda formula da tenere allineata.
-        return if (mascotOnLeft) width - right - size else right
+        // **Tutta dentro lo schermo, sempre.** Fino all'08/12/2026 il parcheggio
+        // sporgeva di `DOCKED_OUT_RATIO` oltre il bordo, e a sinistra la stessa
+        // formula dava una `x` negativa: prendendola, il volo partiva da fuori e
+        // lei spariva. Un margine dai due lati toglie il caso, non il sintomo.
+        val margin = dp(ctx, EDGE_MARGIN_DP)
+        return if (mascotOnLeft) margin else max(margin, width - size - margin)
     }
 
     /**

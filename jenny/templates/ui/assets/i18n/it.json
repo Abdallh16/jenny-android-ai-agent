@@ -728,11 +728,7 @@
       "keepAwakeHint": "Acceso, Kira resta su e tiene la notifica per rispondere su Telegram ad app chiusa."
     },
     "mascot": {
-      "title": "Kira sullo schermo",
-      "side": "Il suo lato",
-      "right": "Destra",
-      "left": "Sinistra",
-      "sideHint": "Sta di fianco alla chat. Se copre il pulsante Copia, mettila a sinistra."
+      "title": "Kira sullo schermo"
     },
     "behaviour": {
       "title": "Come si comporta",

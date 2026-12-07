@@ -4,7 +4,7 @@ Dal 05/10/2026 il tocco su di lei apre la chat vera dove la chat non e' a
 schermo, la chiude dove e' aperta sopra una pagina, e dove la chat c'e' gia'
 (la pagina chat, la Console) lei saluta. Lo swipe verso l'interno e' come il
 tocco; verso il bordo, dal 06/10/2026, un gesto non la manda piu' (lo tiene
-fermo la fisica, ``test_mascot_side_contract.py``), e la chat aperta non la
+fermo la fisica, ``test_mascot_chat_port_client.py``), e la chat aperta non la
 chiude. Senza adattatore resta il gesto di prima, e la minichat — che non lo
 passa — continua a funzionare.
 

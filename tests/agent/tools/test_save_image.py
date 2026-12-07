@@ -41,6 +41,11 @@ def page(monkeypatch):
         return LISTING
 
     monkeypatch.setattr(browser_mod, "_call", fake_call)
+    # Una pagina **aperta**: senza questa riga il tool risponde «no page is open»
+    # prima ancora di chiamare il ponte (v. `test_a_page_that_is_not_open_...`).
+    monkeypatch.setattr(
+        browser_mod._state(browser_mod.MAIN_OWNER), "instance", object(), raising=False,
+    )
     return LISTING
 
 
@@ -102,3 +107,21 @@ async def test_in_a_readonly_turn_it_refuses(tmp_path: Path, monkeypatch) -> Non
     from jenny.security.workspace_access import READONLY_TOOL_REFUSAL
 
     assert out == READONLY_TOOL_REFUSAL
+
+
+async def test_a_page_that_is_not_open_says_what_to_do(tmp_path: Path) -> None:
+    """Senza pagina aperta la frase nomina il passo che manca.
+
+    Prima questa strada costruiva una WebView vuota, `images()` leggeva
+    `about:blank` e rispondeva «nessuna immagine su questa pagina»: il modello
+    ne concludeva che le immagini dal web non si possono prendere, ed e' cosi'
+    che l'08/12/2026 ha rifiutato una richiesta che il tool sapeva fare.
+    """
+    tool = SaveImageTool(workspace=tmp_path)
+    tool._android = object()   # c'e' un telefono...
+    tool._owner = browser_mod.MAIN_OWNER
+    tool._cfg = _cfg()
+    out = await tool.execute()
+    assert "no page is open" in out
+    assert "browser_open" in out
+    assert "url" in out

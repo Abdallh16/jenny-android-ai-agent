@@ -728,11 +728,7 @@
       "keepAwakeHint": "On, she stays up and keeps the notification so Telegram messages are answered while the app is closed."
     },
     "mascot": {
-      "title": "Kira on screen",
-      "side": "Her side",
-      "right": "Right",
-      "left": "Left",
-      "sideHint": "She stands beside the chat. If she covers the copy button, put her on the left."
+      "title": "Kira on screen"
     },
     "behaviour": {
       "title": "How she behaves",

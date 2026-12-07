@@ -141,6 +141,27 @@ def _android_version_code() -> int | None:
         return _UNKNOWN_ANDROID_VERSION_CODE
 
 
+def installed_version_name() -> str | None:
+    """``versionName`` dell'APK in esecuzione, o ``None`` fuori da Android.
+
+    Perche' non ``jenny.__version__``: su Android il pacchetto Python non ha
+    ne' ``pyproject.toml`` ne' i metadata, quindi ``__version__`` e' il
+    letterale di ``jenny/__init__.py`` — e la schermata degli aggiornamenti
+    mostrava «2.1.0» su una build ``2.1.0-kira8`` (detto l'08/12/2026). La
+    versione che l'utente vede e' quella dell'APK, e sta nel PackageManager.
+    """
+    context = get_android_context()
+    if context is None:
+        return None
+    try:
+        info = context.getPackageManager().getPackageInfo(context.getPackageName(), 0)
+        name = str(info.versionName or "").strip()
+        return name or None
+    except Exception:  # noqa: BLE001 — le eccezioni Java arrivano generiche
+        logger.opt(exception=True).warning("update_check: could not read versionName")
+        return None
+
+
 def installed_version_code() -> int:
     """``versionCode`` dell'APK in esecuzione.
 
