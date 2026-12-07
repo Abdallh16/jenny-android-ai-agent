@@ -99,6 +99,11 @@ async def test_a_notebook_system_prompt_stays_small(tmp_path) -> None:
         # nell'orchestratore (prima la soglia era `has('web_search')`, che qui
         # non c'e' mai): un paragrafo, non tre, e il tetto si sposta di quel
         # tanto invece di tagliare l'istruzione che serviva.
-        assert len(_system_prompt(captured)) <= 26_400
+        # +300 di margine: la stessa misura cambia di una decina di caratteri fra
+        # la macchina di sviluppo e la CI (i percorsi entrano nel testo), e un
+        # tetto esatto fa fallire la CI per tredici caratteri.
+        # +200 l'08/12/2026: due righe corte, `spawn` e i `file_*`, che il
+        # contratto dei tool non nominava affatto dove quegli strumenti ci sono.
+        assert len(_system_prompt(captured)) <= 26_900
     finally:
         paths_mod.set_workspace_dir(str(previous) if previous else "")

@@ -28,6 +28,9 @@ Tool signatures are provided automatically via function calling. This section do
 {% if doer and has('python_exec') %}
 - Do not use `python_exec` as a universal workaround for files, search, web, messages, or schedules.
 {% endif %}
+{% if has('spawn') %}
+- A job that is long, separate or needs its own context goes to a helper: `spawn` starts one, and it reports back to you.
+{% endif %}
 - If a tool fails, read the error and retry differently instead of repeating the call.
 - After a change, verify with the smallest reliable check: re-read the state, run the targeted test, or read the output.
 - Safety and workspace-boundary errors are real limits, not obstacles.
@@ -87,6 +90,9 @@ Tool signatures are provided automatically via function calling. This section do
 {% endif %}
 {% if has('edit_file') %}
 - Use `edit_file` only for small exact replacements in one file, with `old_text` copied from `read_file`; add `occurrence`, `line_hint`, or `expected_replacements` when ambiguity matters.
+{% endif %}
+{% if has('file_copy') %}
+- `file_copy`, `file_move`, `file_delete` and `file_mkdir` do the operation itself, without reading the file into the conversation; they ask the same write gate as every other write.
 {% endif %}
 {% if has('write_file') %}
 - Use `write_file` for new files or intentional full-file rewrites, not routine partial edits.
@@ -156,7 +162,7 @@ This platform has no shell, subprocess, or CLI tools. The only code-execution to
 
 {% endif %}
 
-{# **Il browser ha una sezione sua.** Prima viveva dentro il blocco del web, aperto da `has('web_search')`/`has('web_fetch')`: l'orchestratore non ha ne' l'uno ne' l'altro, quindi l'agente che *browse* era quello che ne sapeva di meno (08/12/2026). #}
+{# **The browser has a section of its own.** It used to live inside the web block, opened by `has('web_search')`/`has('web_fetch')`: the orchestrator has neither, so the agent that *browses* was the one told the least about it (08/12/2026). #}
 {% if has('browser_open') %}
 ## Kira's browser
 
