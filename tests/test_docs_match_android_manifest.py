@@ -60,3 +60,12 @@ def test_the_doc_does_not_invent_permissions() -> None:
 
     stale = sorted(claimed - declared)
     assert not stale, f"permessi elencati nella pagina ma non più nel manifest: {stale}"
+
+
+def test_the_manifest_is_well_formed_xml() -> None:
+    """Un commento dentro il tag ``<application>`` non e' XML, e Gradle lo dice
+    solo dopo un minuto di build (07/12/2026: il manifest di kira7 non
+    parsava, e il build e' morto su ``processFossReleaseMainManifest``)."""
+    import xml.etree.ElementTree as ET
+
+    ET.parse(MANIFEST)
