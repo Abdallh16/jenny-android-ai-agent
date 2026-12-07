@@ -68,9 +68,9 @@ def test_no_schema_moved_and_none_was_added() -> None:
 
 
 def test_the_build_still_installs_over_and_under_the_previous_one() -> None:
-    """Stesso ``versionCode`` dell'ultima release (2.1.0-kira3, 06/12/2026): l'APK
-    pubblicato si rimette sopra una build di sviluppo senza disinstallare (una
-    disinstallazione cancella il workspace). Lo alza solo ``scripts/release.py``,
-    al rilascio successivo, insieme a questo numero."""
+    """``versionCode`` 23: la build del 07/12/2026 deve installarsi sopra la 22 che
+    ha gia' sul telefono (l'updater pretende un codice strettamente maggiore, e
+    una disinstallazione cancella il workspace). Lo alza solo
+    ``scripts/release.py``, al rilascio successivo, insieme a questo numero."""
     gradle = (_REPO / "android" / "app" / "build.gradle.kts").read_text(encoding="utf-8")
-    assert re.search(r"^\s*versionCode = 22\s*$", gradle, re.MULTILINE)
+    assert re.search(r"^\s*versionCode = 23\s*$", gradle, re.MULTILINE)

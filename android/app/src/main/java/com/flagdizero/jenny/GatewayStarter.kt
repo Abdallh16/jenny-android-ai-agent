@@ -90,8 +90,7 @@ object GatewayStarter {
      * Ogni rifiuto dell'avvio che non lascia armata una sveglia esatta — con o
      * senza `alarmFallback` — posta [RestartNotice]: è l'unico modo rimasto di
      * far sapere all'utente che serve un suo tocco.
-     */
-    /**
+     *
      * Alza il gateway. [force] e' "qualcuno la vuole su adesso".
      *
      * Senza, una chiamata mentre dorme (`GatewayQuiet.isAsleep`) non fa
