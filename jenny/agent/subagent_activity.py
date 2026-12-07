@@ -1230,6 +1230,8 @@ _FORMATTERS: dict[str, tuple[_StartFn, _EndFn]] = {
     "browser_copy": (_start_browser_do, _end_browser),
     "browser_watch": (_start_browser_open, _end_browser),
     "download_file": (_start_download_file, _end_download_file),
+    # Un'immagine salvata e' un download, con la stessa riga di esito.
+    "save_image": (_start_download_file, _end_download_file),
     "python_exec": (_start_python_exec, _end_python_exec),
     "write_stdin": (_start_write_stdin, _end_write_stdin),
     "list_exec_sessions": (_start_list_exec_sessions, _end_list_exec_sessions),

@@ -23,7 +23,13 @@ from jenny.config.schema import ToolsConfig
 # Lo scope dell'orchestratore come lo dà il loader, senza i servizi che un test
 # non ha (lo scheduler, le altre Jenny, il telefono): è la parte che questo
 # taglio ha cambiato. Su ``main`` il 26/11/2026 erano 30.684 caratteri.
-_ORCHESTRATOR_MAX_CHARS = 38_000
+#
+# 07/12/2026, kira8: +500 per ``save_image``, che entra nello scope core perche'
+# «salvami questa foto» non e' un download (la pagina ha l'indirizzo, non
+# l'utente) e senza di lui il modello inventava un SVG o salvava l'HTML sotto un
+# nome ``.jpg``. La sua descrizione e' gia' stata stretta al minimo: il resto del
+# margine e' il tool nuovo, non una crescita indistinta.
+_ORCHESTRATOR_MAX_CHARS = 38_500
 
 _PER_TOOL_MAX_CHARS = {
     "note": 2_000,

@@ -28,6 +28,7 @@ from pathlib import Path
 from typing import Any
 
 from jenny.agent.tools.base import Tool, tool_parameters
+from jenny.agent.tools.result import is_error_text
 from jenny.agent.tools.schema import StringSchema, tool_parameters_schema
 from jenny.security.workspace_access import READONLY_TOOL_REFUSAL, current_turn_is_readonly
 
@@ -50,14 +51,10 @@ def _readable_name(alt: str, url: str) -> str:
 
 @tool_parameters(
     tool_parameters_schema(
-        url=StringSchema(
-            "The image's own address. Omit it (and ref) to list the images on the open page."
-        ),
-        ref=StringSchema(
-            "The number of an image from the list (1, 2, …). Saves that one from the open page."
-        ),
+        url=StringSchema("The image's own address. Omit it (and ref) to list the page's images."),
+        ref=StringSchema("The number of an image from the list (1, 2, …). Saves that one."),
         filename=StringSchema("Optional name for the saved file, without extension."),
-        app=StringSchema("Optional: a Jenny App's slug, to save it in that app's photos."),
+        app=StringSchema("Optional: a Kira App's slug, to save it in that app's photos."),
     )
 )
 class SaveImageTool(Tool):
@@ -67,14 +64,10 @@ class SaveImageTool(Tool):
 
     name = "save_image"
     description = (
-        "Save an image from the page that is open in Kira's browser, as the real file "
-        "(png, jpg, webp, gif, …) into the phone's Download/Kira folder. "
-        "Call it with no arguments to see the page's images: number, real size, alt text, and the "
-        "largest variant each one has. Then call it again with `ref` set to the number you want. "
-        "It fetches through Kira's own browser, so a picture on a site the user is signed into "
-        "comes down properly. If you already have the image's own address, pass `url` instead. "
-        "It refuses a web page: if what comes back is HTML, the address was the page, not the "
-        "picture."
+        "Save an image from the page open in Kira's browser as the real file, into the phone's "
+        "Pictures/Kira gallery folder. No arguments lists the page's images (number, real size, "
+        "alt, largest variant); then call it again with `ref`. Already have the image's own "
+        "address? Pass `url`. A web page is refused: HTML back means the address was the page."
     )
 
     def __init__(self, workspace: str | Path, android_context: Any = None,
@@ -169,7 +162,7 @@ class SaveImageTool(Tool):
         out = await DownloadFileTool(workspace=self._workspace).execute(
             url=address, filename=name, app=str(app or "").strip() or None, referer=page,
         )
-        if out.startswith("Error"):
+        if is_error_text(out):
             return out
         if "image/" not in out:
             # Non e' un'immagine: il file non resta come se lo fosse.
