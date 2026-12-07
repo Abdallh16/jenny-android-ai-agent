@@ -19,11 +19,13 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from support.home_dom import requires_jsdom
 from support.js_harness import requires_node, run_module
 
 ROOT = Path(__file__).resolve().parents[1]
 BENCH = ROOT / "tests" / "js" / "browser_agent.test.js"
 GUARD = ROOT / "tests" / "js" / "browser_network_guard.test.js"
+FIXTURE = ROOT / "tests" / "js" / "browser_agent_google_fixture.test.js"
 
 
 @requires_node
@@ -38,4 +40,19 @@ def test_the_network_guard_runs_and_refuses_private_addresses() -> None:
     """L'altro script iniettato in ogni frame: eseguito, non solo letto."""
     assert GUARD.exists(), f"manca il banco node: {GUARD}"
     out = run_module(GUARD, timeout=60)
+    assert "checks passed" in out, out
+
+
+@requires_node
+@requires_jsdom
+def test_the_google_style_page_is_driven_for_real() -> None:
+    """L'editor di AI Studio in piccolo: shadow root, input controllato, idratazione.
+
+    Il 07/12/2026 l'utente vedeva il campo e il bottone e non riusciva ne' a
+    scrivere ne' a premere. Quel caso qui e' una pagina vera in jsdom, con il
+    motore vero: prima del motore nuovo il banco fallisce 8 prove su 11, dopo
+    passano tutte. jsdom non e' una dipendenza del repo, quindi senza si salta.
+    """
+    assert FIXTURE.exists(), f"manca il banco node: {FIXTURE}"
+    out = run_module(FIXTURE, timeout=120)
     assert "checks passed" in out, out

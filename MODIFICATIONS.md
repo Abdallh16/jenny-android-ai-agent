@@ -39,6 +39,20 @@ Changes against upstream v2.1.0:
 - Browser session changes: a stale ref is repaired by role and accessible name
   when exactly one element matches, and a click or type on a disabled element
   fails instead of reporting success.
+- Page engine rewritten (`android/app/src/main/res/raw/browser_agent.js`), with
+  three MIT libraries compiled into `res/raw/browser_lib.js` by
+  `scripts/vendor_browser_lib.sh` and vendored as source (see
+  `THIRD_PARTY_NOTICES.md` and `scripts/browser_lib/licenses/`):
+  dom-accessibility-api for accessible names and roles, @medv/finder for a
+  stable selector per element, text-field-edit for writing into fields the way
+  controlled inputs and rich editors expect. On top of them: shadow DOM is
+  searched, elements that exist but are not ready yet are waited for and the
+  step retried once, text typed into a field is read back and a field that
+  rewrites it is reported instead of reported as success, and after a click the
+  page is checked for an actual change. Elements are no longer taken from an
+  iframe: iframe support was deliberately left out of this build. The previous
+  engine can be restored from configuration (`tools.androidWeb.browser.engine`
+  set to `v1`).
 - Interface translated into Arabic (`assets/i18n/ar.json`, native
   `values-ar`), with right-to-left layout; English and Italian are unchanged.
   The brand rename reaches the interface strings and the default assistant

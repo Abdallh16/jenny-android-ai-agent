@@ -755,7 +755,9 @@ Puts the page you are driving on screen, full screen, so the user can watch. It 
 
 Closes the session — page, cookies and the second WebView.
 
-Config, under `tools.androidWeb.browser`: `timeout`, `maxSnapshotChars`, `maxReadChars`, `idleCloseS` (an idle session is reaped on its own). See [Configuration](configuration.md).
+How the page is read and touched: elements are found and named the way a screen reader does (accessible role and name), a page's open shadow roots are searched, and text is written in a way controlled inputs and rich editors keep. A step whose element exists but is not ready yet — disabled, not drawn, still hydrating — is waited for and retried once, and after a click the page is checked for an actual change, so a click that did nothing is reported as such instead of as success. An element that cannot be pressed says why (disabled, covered by something else, no size on screen). Iframes are not entered: a page whose content lives in an iframe shows up as an empty frame. Text is never typed into a password field.
+
+Config, under `tools.androidWeb.browser`: `timeout`, `maxSnapshotChars`, `maxReadChars`, `idleCloseS` (an idle session is reaped on its own), and `engine` (`v2` by default; `v1` restores the previous page engine). See [Configuration](configuration.md).
 
 ## 11. Other Jennys
 

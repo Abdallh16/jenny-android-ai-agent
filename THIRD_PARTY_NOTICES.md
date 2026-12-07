@@ -28,6 +28,22 @@ the `.woff2` faces are shipped: the stylesheet lists woff2 first and the Android
 WebView supports it, so the `.ttf` and `.woff` copies were never fetched — 700 kB
 of APK that nothing could open.
 
+## Bundled page-script libraries
+
+Compiled into `android/app/src/main/res/raw/browser_lib.js` by
+`scripts/vendor_browser_lib.sh` and executed inside the in-app browser's WebView
+(`browser_agent.js` uses them through `window.__kiraLib`). The bundle is
+committed, so the APK build needs no npm.
+
+| Component | Version | License | License text |
+|---|---|---|---|
+| [dom-accessibility-api](https://github.com/eps1lon/dom-accessibility-api) | 0.7.1 | MIT | `scripts/browser_lib/licenses/dom-accessibility-api.txt` |
+| [@medv/finder](https://github.com/antonmedv/finder) | 4.0.2 | MIT | `scripts/browser_lib/licenses/medv-finder.txt` |
+| [text-field-edit](https://github.com/fregante/text-field-edit) | 4.1.1 | MIT | `scripts/browser_lib/licenses/text-field-edit.txt` |
+
+esbuild (MIT) is used by the script that builds the bundle; it is a build tool
+and is not shipped in the APK.
+
 ## Bundled fonts
 
 Self-hosted under `jenny/templates/ui/assets/vendor/fonts/`. All are licensed

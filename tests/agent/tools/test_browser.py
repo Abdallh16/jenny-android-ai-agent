@@ -56,6 +56,16 @@ class FakeBridge:
             "text": '- searchbox "Cerca" [ref=1:e0]\n- button "Vai" [ref=1:e1]',
         }
         self.act_payload = {"results": [{"i": 0, "action": "click", "ok": True}], "failed": False}
+        # Dopo un click il tool chiede alla pagina se ha reagito (`settle`) e, se
+        # un elemento non era pronto, se lo e' adesso (`probe`). Qui i due
+        # payload si cambiano da test a test.
+        self.settle_payload = {
+            "quietMs": 900, "muts": 0, "url": "", "title": "",
+            "readyState": "complete", "focus": "",
+        }
+        self.probe_payload = {"found": True, "ready": True, "why": "", "value": "", "rect": [0, 0, 10, 10]}
+        # Il motore scelto in configurazione, per chiamata: `v2` (nuovo) o `v1`.
+        self.engines: list[str] = []
         self.notice = ""
         self.isolated = True
 
@@ -67,13 +77,23 @@ class FakeBridge:
         self.calls.append(("open", url, timeout))
         return json.dumps({"ok": True, "settled": True, "url": url, "title": "Esempio"})
 
-    def snapshot(self, mode, filt, max_chars, timeout):
+    def snapshot(self, mode, filt, max_chars, timeout, engine="v2"):
+        self.engines.append(engine)
         self.calls.append(("snapshot", mode, filt, max_chars, timeout))
         return self._js(dict(self.snapshot_payload, mode=mode))
 
-    def act(self, steps_json, timeout):
+    def act(self, steps_json, timeout, engine="v2"):
+        self.engines.append(engine)
         self.calls.append(("act", steps_json, timeout))
         return self._js(self.act_payload)
+
+    def settle(self, timeout, engine="v2"):
+        self.calls.append(("settle",))
+        return self._js(self.settle_payload)
+
+    def probe(self, ref, role, name, timeout, engine="v2"):
+        self.calls.append(("probe", ref))
+        return self._js(self.probe_payload)
 
     def read(self, ref, max_chars, timeout):
         self.calls.append(("read", ref, max_chars, timeout))
@@ -287,6 +307,94 @@ class TestDo:
         assert calls[2][1] == "diff"
         assert "0. click: ok" in out
 
+    async def test_a_click_the_page_ignores_says_so(self, monkeypatch):
+        """Un click che non muove niente lo si dice, invece di un «ok» e basta.
+
+        Il motore prende le impronte **prima** del click (mutazioni, indirizzo,
+        fuoco); qui la pagina non cambia niente, quindi il tool lo scrive.
+        """
+
+        class Still(FakeBridge):
+            def __init__(self, context=None):
+                super().__init__(context)
+                self.act_payload = {
+                    "results": [{"i": 0, "action": "click", "ok": True,
+                                 "marks": {"url": "https://e.test/", "muts": 4,
+                                           "focus": "", "focusName": ""}}],
+                    "failed": False,
+                }
+                # La pagina non si muove: stesse mutazioni, stesso indirizzo.
+                self.settle_payload = {
+                    "quietMs": 900, "muts": 4, "url": "https://e.test/", "title": "x",
+                    "readyState": "complete", "focus": "",
+                }
+
+        holder = _install(monkeypatch, Still)
+        out = await _tool(BrowserDoTool).execute(steps=[{"action": "click", "ref": "1:e1"}])
+        assert [c[0] for c in holder["bridge"].calls][:2] == ["act", "settle"]
+        assert "no reaction" in out
+
+    async def test_a_click_that_moved_the_page_is_not_complained_about(self, monkeypatch):
+        class Moved(FakeBridge):
+            def __init__(self, context=None):
+                super().__init__(context)
+                self.act_payload = {
+                    "results": [{"i": 0, "action": "click", "ok": True,
+                                 "marks": {"url": "https://e.test/", "muts": 4,
+                                           "focus": "", "focusName": ""}}],
+                    "failed": False,
+                }
+                self.settle_payload = {
+                    "quietMs": 30, "muts": 9, "url": "https://e.test/", "title": "x",
+                    "readyState": "complete", "focus": "",
+                }
+
+        _install(monkeypatch, Moved)
+        out = await _tool(BrowserDoTool).execute(steps=[{"action": "click", "ref": "1:e1"}])
+        assert "no reaction" not in out
+
+    async def test_a_disabled_button_is_retried_once_the_page_is_ready(self, monkeypatch):
+        """La pagina che si disegna in due tempi: spento adesso, pronto fra un attimo.
+
+        Il primo `act` fallisce con la ragione, `probe` dice che ora e' pronto, e
+        il passo si riprende da li' invece di far ricominciare il modello.
+        """
+
+        class Late(FakeBridge):
+            def __init__(self, context=None):
+                super().__init__(context)
+                self.act_payload = {
+                    "results": [{"i": 0, "action": "click", "ok": False,
+                                 "error": "cannot click this element: it is disabled. "
+                                          "Take a fresh snapshot and look for what is covering it"}],
+                    "failed": True,
+                }
+
+            def act(self, steps_json, timeout, engine="v2"):
+                self.engines.append(engine)
+                self.calls.append(("act", steps_json, timeout))
+                if len([c for c in self.calls if c[0] == "act"]) == 1:
+                    return self._js(self.act_payload)
+                return self._js({"results": [{"i": 0, "action": "click", "ok": True}], "failed": False})
+
+        holder = _install(monkeypatch, Late)
+        out = await _tool(BrowserDoTool).execute(steps=[{"action": "click", "ref": "1:e1"}])
+        assert [c[0] for c in holder["bridge"].calls][:2] == ["act", "probe"]
+        assert "waited" in out
+        assert "0. click: ok" in out
+
+    async def test_the_engine_flag_reaches_the_bridge(self, monkeypatch):
+        """``engine = "v1"`` e' la via di ritorno: deve arrivare fino al motore."""
+        holder = _install(monkeypatch)
+        await _tool(BrowserDoTool, engine="v1").execute(steps=[{"action": "click", "ref": "1:e1"}])
+        assert holder["bridge"].engines
+        assert set(holder["bridge"].engines) == {"v1"}
+
+    async def test_the_default_engine_is_the_new_one(self, monkeypatch):
+        holder = _install(monkeypatch)
+        await _tool(BrowserDoTool).execute(steps=[{"action": "click", "ref": "1:e1"}])
+        assert set(holder["bridge"].engines) == {"v2"}
+
     async def test_a_failed_step_is_visible(self, monkeypatch):
         class WithError(FakeBridge):
             def __init__(self, context=None):
@@ -310,7 +418,7 @@ class TestDo:
 class TestLifecycle:
     async def test_timeout_drops_the_session(self, monkeypatch):
         class Slow(FakeBridge):
-            def snapshot(self, mode, filt, max_chars, timeout):
+            def snapshot(self, mode, filt, max_chars, timeout, engine="v2"):
                 import time
                 time.sleep(0.4)
                 return "{}"

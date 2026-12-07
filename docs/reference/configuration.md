@@ -237,6 +237,7 @@ Defaults — allowed: `os`, `sys`, `pathlib`, `json`, `re`, `math`, `datetime`, 
 | `tools.androidWeb.browser.maxSnapshotChars` | int | `2500` | Cap on a `browser_snapshot` payload. |
 | `tools.androidWeb.browser.maxReadChars` | int | `4000` | Cap on a `browser_read` payload. |
 | `tools.androidWeb.browser.idleCloseS` | int | `300` | Seconds of inactivity after which an open session is reaped on its own — an open browser costs ~100 MB of RAM. |
+| `tools.androidWeb.browser.engine` | `v2` \| `v1` | `v2` | Page engine behind the `browser_*` tools. `v2` searches shadow DOM, waits for elements that are still drawing, verifies typed text and checks that a click changed something; `v1` is the previous engine, kept as the way back if `v2` misbehaves on a device. |
 | `tools.androidWeb.browser.maxSessions` | int 1–10 | `3` | How many browser sessions (each a WebView in its own profile) can be open at once: Jenny's, the helpers', and the short browser retries of `web_fetch`. |
 
 ### tools.location

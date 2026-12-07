@@ -68,9 +68,9 @@ def test_no_schema_moved_and_none_was_added() -> None:
 
 
 def test_the_build_still_installs_over_and_under_the_previous_one() -> None:
-    """``versionCode`` 24: la build del 07/12/2026 deve installarsi sopra la 23 che
+    """``versionCode`` 25: la build del 07/12/2026 deve installarsi sopra la 24 che
     ha gia' sul telefono (l'updater pretende un codice strettamente maggiore, e
     una disinstallazione cancella il workspace). Lo alza solo
     ``scripts/release.py``, al rilascio successivo, insieme a questo numero."""
     gradle = (_REPO / "android" / "app" / "build.gradle.kts").read_text(encoding="utf-8")
-    assert re.search(r"^\s*versionCode = 24\s*$", gradle, re.MULTILINE)
+    assert re.search(r"^\s*versionCode = 25\s*$", gradle, re.MULTILINE)

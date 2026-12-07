@@ -132,6 +132,13 @@ class AndroidWebBrowserConfig(Base):
     # con la WebView visibile, quindi il default e' prudente; su un emulatore
     # si puo' alzare.
     max_sessions: int = Field(default=3, ge=1, le=10)
+    # Motore di pagina del browser. ``v2`` e' quello nuovo: shadow DOM, attese
+    # per le pagine che si disegnano in due tempi, verifica di quel che si e'
+    # scritto nei campi, e un cancello che dice *perche'* un elemento non si
+    # puo' premere. ``v1`` rifa' il motore di prima, senza toccare nient'altro:
+    # e' la via di ritorno se su un telefono il nuovo peggiora qualcosa, e non
+    # costa un APK.
+    engine: Literal["v1", "v2"] = "v2"
 
 
 class AndroidWebToolsConfig(Base):

@@ -726,6 +726,121 @@ async def read_page_once(
         _close_later(_destroy_browser_async(session))
 
 
+# Un click non e' finito quando il click e' partito. La pagina puo' aprire un
+# menu, cambiare indirizzo o spostare il fuoco: si guarda per un tempo corto e si
+# dice quel che si e' visto, invece di lasciare al modello l'ipotesi che il tocco
+# sia arrivato a destinazione.
+_REACTION_WAIT_S = 1.5
+_REACTION_POLL_S = 0.15
+
+# Un elemento che c'e' ma non e' pronto — spento, senza misura, non ancora
+# disegnato — su una pagina che si disegna in due tempi (React, Angular, un
+# editor che monta dopo): si aspetta, e si riprova **una volta**. Il 07/12 la
+# pagina di Google AI Studio aveva il campo pronto e il bottone spento.
+_NOT_READY_HINTS = (
+    "it is disabled",
+    "it is not visible",
+    "it has no size on screen",
+    "it is no longer on the page",
+    "not on the page yet",
+)
+_READY_WAIT_S = 2.5
+
+
+async def _wait_for_reaction(
+    tool: Any, results: list[Any], nav_hint: bool,
+) -> str:
+    """Dice se la pagina ha reagito all'ultimo click. Vuoto: si e' mossa.
+
+    Le impronte le prende il motore **prima** del click (``marks``): qui si
+    guarda se il contatore delle mutazioni, l'indirizzo o il fuoco sono cambiati.
+    Una navigazione e' gia' una reazione, e non si aspetta.
+    """
+    marks = [
+        r.get("marks") for r in results
+        if isinstance(r, dict) and isinstance(r.get("marks"), dict)
+    ]
+    if not marks or nav_hint:
+        return ""
+    mark = marks[-1]
+    deadline = time.monotonic() + _REACTION_WAIT_S
+    while True:
+        state = await tool._bridge("settle", tool.timeout, tool.engine)
+        if state.get("error"):
+            return ""
+        if (
+            state.get("muts") != mark.get("muts")
+            or str(state.get("url") or "") != str(mark.get("url") or "")
+            or str(state.get("focus") or "") != str(mark.get("focus") or "")
+        ):
+            return ""
+        if time.monotonic() >= deadline:
+            break
+        await asyncio.sleep(_REACTION_POLL_S)
+    return (
+        f"note: no reaction to the click in {_REACTION_WAIT_S:.1f}s — the page did not "
+        "change, the address did not change and the focus did not move. Either it needs "
+        "longer (call browser_snapshot again), or this element does nothing on its own."
+    )
+
+
+async def _retry_when_ready(
+    tool: Any, steps: list[dict[str, Any]], results: list[Any], nav_hint: bool,
+) -> tuple[list[Any], bool, str] | None:
+    """Aspetta che l'elemento del passo fallito sia pronto, poi riprende da li'.
+
+    Solo per i fallimenti «non ancora» (spento, coperto, senza misura, non sulla
+    pagina): un rifiuto di politica, un campo in sola lettura o un ref vecchio non
+    migliorano aspettando. Il resto del blocco si riprende dal passo fallito —
+    quelli dopo non sono mai partiti, perche' il motore si ferma al primo che
+    fallisce.
+    """
+    if nav_hint:
+        return None
+    idx = next(
+        (i for i, r in enumerate(results) if isinstance(r, dict) and not r.get("ok")), None,
+    )
+    if idx is None or idx >= len(steps) or not isinstance(steps[idx], dict):
+        return None
+    step = steps[idx]
+    action = str(step.get("action") or "").lower()
+    ref = str(step.get("ref") or "")
+    if action not in ("click", "type", "select") or not ref:
+        return None
+    why = str(results[idx].get("error") or "")
+    if not any(hint in why for hint in _NOT_READY_HINTS):
+        return None
+    role, name = tool._session.last_index.get(ref, ("", ""))
+    deadline = time.monotonic() + _READY_WAIT_S
+    while True:
+        probe = await tool._bridge(
+            "probe", ref, role or "", name or "", tool.timeout, tool.engine,
+        )
+        if probe.get("ready"):
+            break
+        if time.monotonic() >= deadline:
+            still = probe.get("why") or probe.get("error") or "unknown reason"
+            return (
+                results, nav_hint,
+                f"note: waited {_READY_WAIT_S:.1f}s for it and it is still not ready ({still})",
+            )
+        await asyncio.sleep(_REACTION_POLL_S)
+    again = await tool._bridge(
+        "act", json.dumps(steps[idx:], ensure_ascii=False), tool.timeout, tool.engine,
+    )
+    if again.get("error"):
+        return None
+    fresh = [r for r in (again.get("results") or []) if isinstance(r, dict)]
+    for r in fresh:
+        r["i"] = idx + int(r.get("i") or 0)
+        r["waited"] = True
+    return (
+        results[:idx] + fresh,
+        bool(again.get("navHint")),
+        f"note: the step waited {_READY_WAIT_S:.1f}s for the page to finish drawing, then ran",
+    )
+
+
 _NOT_ISOLATED_NOTICE = (
     "⚠ This device's WebView cannot give the browser its own profile: this session "
     "shares cookies and logins with web_fetch, and browser_close will not erase them."
@@ -889,6 +1004,9 @@ class _BrowserToolBase(AndroidWebGateMixin, Tool):
         self.max_read_chars = cfg.max_read_chars
         self.idle_close_s = cfg.idle_close_s
         self.max_sessions = cfg.max_sessions
+        # Motore di pagina: ``v2`` (nuovo) o ``v1`` (quello di prima). E' la via
+        # di ritorno senza rimettere un APK: si cambia in configurazione.
+        self.engine = str(getattr(cfg, "engine", "v2") or "v2")
         # Fissato qui, una volta per agente: i cinque tool dello stesso agente
         # costruiti dallo stesso ctx parlano alla stessa sessione.
         self.owner = owner
@@ -950,6 +1068,7 @@ class BrowserOpenTool(_BrowserToolBase):
 
         shot = await self._bridge(
             "snapshot", "full", filter or "", self.max_snapshot_chars, self.timeout,
+            self.engine,
         )
         if shot.get("error"):
             return f"Error: {shot['error']}"
@@ -988,6 +1107,7 @@ class BrowserSnapshotTool(_BrowserToolBase):
         mode = mode if mode in ("diff", "full") else "diff"
         shot = await self._bridge(
             "snapshot", mode, filter or "", self.max_snapshot_chars, self.timeout,
+            self.engine,
         )
         if shot.get("error"):
             return f"Error: {shot['error']}"
@@ -1055,12 +1175,22 @@ class BrowserDoTool(_BrowserToolBase):
         if (refusal := _refuse_step(self._session, steps)) is not None:
             return f"Error: {refusal}"
         payload = json.dumps(steps, ensure_ascii=False)
-        out = await self._bridge("act", payload, self.timeout)
+        out = await self._bridge("act", payload, self.timeout, self.engine)
         if out.get("error"):
             return f"Error: {out['error']}"
-        _remember_focus(self._session, steps, out.get("results") or [])
-
         results = out.get("results") or []
+        nav_hint = bool(out.get("navHint"))
+        notes: list[str] = []
+
+        # Un passo fallito perche' la pagina non era ancora pronta si riprende da
+        # li', dopo aver aspettato: e' il caso delle pagine che si disegnano in due
+        # tempi, dove il bottone c'e' ma risponde solo dopo il loro JavaScript.
+        resumed = await _retry_when_ready(self, steps, results, nav_hint)
+        if resumed is not None:
+            results, nav_hint, note = resumed
+            if note:
+                notes.append(note)
+        _remember_focus(self._session, steps, results)
         lines = []
         for r in results:
             mark = "ok" if r.get("ok") else "FAILED"
@@ -1076,6 +1206,14 @@ class BrowserDoTool(_BrowserToolBase):
             first = failed[0]
             why = first.get("error") or "the step did not run"
             header = f"Error: {first.get('action') or 'step'} failed — {why}\n" + header
+        else:
+            # Solo quando tutto e' andato: un click che non ha mosso niente lo si
+            # dice, invece di lasciar credere che la pagina abbia risposto.
+            reaction = await _wait_for_reaction(self, results, nav_hint)
+            if reaction:
+                notes.append(reaction)
+        if notes:
+            header += "\n" + "\n".join(notes)
 
         # La guardia lavora **durante** la navigazione, quindi non puo' finire nel
         # risultato dei passi: si ritira qui, altrimenti un blocco resta muto e il
@@ -1084,7 +1222,9 @@ class BrowserDoTool(_BrowserToolBase):
         if notice.get("notice"):
             header += f"\n\n⚠ {notice['notice']}"
 
-        shot = await self._bridge("snapshot", "diff", "", self.max_snapshot_chars, self.timeout)
+        shot = await self._bridge(
+            "snapshot", "diff", "", self.max_snapshot_chars, self.timeout, self.engine,
+        )
         if shot.get("error"):
             return f"{header}\n\n(snapshot unavailable: {shot['error']})"
         return f"{header}\n\n{_render_snapshot(self._session, shot)}"
@@ -1110,7 +1250,9 @@ class BrowserCopyTool(_BrowserToolBase):
         if not ref:
             return "Error: missing ref"
         await self._bridge("copyStart")
-        out = await self._bridge("act", json.dumps([{"action": "click", "ref": ref}]), self.timeout)
+        out = await self._bridge(
+            "act", json.dumps([{"action": "click", "ref": ref}]), self.timeout, self.engine,
+        )
         if out.get("error"):
             return f"Error: {out['error']}"
         await asyncio.sleep(0.4)

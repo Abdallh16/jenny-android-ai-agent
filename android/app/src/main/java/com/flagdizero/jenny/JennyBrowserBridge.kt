@@ -69,6 +69,10 @@ class JennyBrowserBridge(context: Context, slot: Int, private val persistent: Bo
     companion object {
         private const val TAG = "JennyBrowser"
         private const val DEFAULT_TIMEOUT_SECONDS = 30L
+        // Motore di pagina: `v2` e' quello nuovo (shadow DOM, attese, verifica
+        // del testo, cancello sull'azione); `v1` rifa' il motore di prima.
+        private const val ENGINE_V1 = "v1"
+        private const val ENGINE_V2 = "v2"
         private const val PROFILE_NAME = "jenny-browser-session"
         private const val PERSISTENT_PROFILE_NAME = "kira-browser-main"
         private const val SETTLE_QUIET_MS = 400L
@@ -434,6 +438,23 @@ class JennyBrowserBridge(context: Context, slot: Int, private val persistent: Bo
             .bufferedReader().use { it.readText() }
     }
 
+    // Le tre librerie compilate dentro `browser_lib.js`: nome accessibile e ruolo
+    // (dom-accessibility-api), un selettore stabile per ritrovare un elemento
+    // (@medv/finder), scrittura nei campi che i framework vedono (text-field-edit).
+    // R.raw come sopra: in release i nomi delle risorse sono offuscati.
+    private val libJs: String by lazy {
+        appContext.resources.openRawResource(R.raw.browser_lib)
+            .bufferedReader().use { it.readText() }
+    }
+
+    // Si installa **nella stessa** `evaluateJavascript` che esegue il motore: una
+    // chiamata in piu' per ogni passo costava un giro sul main thread, e una
+    // navigazione butta via `window.__kiraLib` comunque. Se la libreria manca o
+    // solleva, il motore ricade sui suoi percorsi di prima (`catch` e via).
+    private val libInstallJs: String by lazy {
+        "(function(){try{if(!window.__kiraLib){" + libJs + "}}catch(e){}})();\n"
+    }
+
     /** Dominio registrabile, per confronto di perimetro. Euristica, v. sopra. */
     private fun registrable(host: String): String {
         val labels = host.lowercase().trimEnd('.').split('.')
@@ -764,8 +785,19 @@ class JennyBrowserBridge(context: Context, slot: Int, private val persistent: Bo
         return out.get()
     }
 
-    private fun runAgent(argsJson: String, timeoutSeconds: Long): String =
-        evaluate(agentJs.replace("__ARGS__", argsJson), timeoutSeconds)
+    /**
+     * Esegue il motore di pagina con gli argomenti [argsJson].
+     *
+     * [engine] `v1` spegne tutto quel che e' nuovo e lascia il motore come era
+     * prima di questo aggiornamento: e' la via di ritorno se sul telefono qualcosa
+     * peggiora, senza rimettere un APK. Il default e' `v2`.
+     */
+    private fun runAgent(
+        argsJson: String, timeoutSeconds: Long, engine: String = ENGINE_V2,
+    ): String {
+        val prefix = if (engine == ENGINE_V1) "" else libInstallJs
+        return evaluate(prefix + agentJs.replace("__ARGS__", argsJson), timeoutSeconds)
+    }
 
     private fun currentUrlAndTitle(): Pair<String, String> =
         MainHop.call(5_000L, Pair("", ""), TAG) {
@@ -853,15 +885,15 @@ class JennyBrowserBridge(context: Context, slot: Int, private val persistent: Bo
 
     fun snapshot(
         mode: String, filter: String, maxChars: Int,
-        timeoutSeconds: Long = DEFAULT_TIMEOUT_SECONDS,
+        timeoutSeconds: Long = DEFAULT_TIMEOUT_SECONDS, engine: String = ENGINE_V2,
     ): String {
         // La versione e' quella del documento: sale quando la pagina cambia, non
         // quando la si guarda. Un ref resta buono finche' il suo elemento e'
         // ancora attaccato al documento in cui e' nato.
         val v = generation.get()
         val args = """{"op":"snapshot","mode":${quote(mode)},"filter":${quote(filter)},""" +
-            """"maxChars":$maxChars,"version":$v}"""
-        return runAgent(args, timeoutSeconds)
+            """"maxChars":$maxChars,"version":$v,"engine":${quote(engine)}}"""
+        return runAgent(args, timeoutSeconds, engine)
     }
 
     /**
@@ -869,15 +901,48 @@ class JennyBrowserBridge(context: Context, slot: Int, private val persistent: Bo
      * pagina prima di tornare, così lo snapshot successivo non descrive quella
      * vecchia.
      */
-    fun act(stepsJson: String, timeoutSeconds: Long = DEFAULT_TIMEOUT_SECONDS): String {
+    fun act(
+        stepsJson: String, timeoutSeconds: Long = DEFAULT_TIMEOUT_SECONDS,
+        engine: String = ENGINE_V2,
+    ): String {
         val before = generation.get()
-        val raw = runAgent("""{"op":"act","steps":$stepsJson}""", timeoutSeconds)
+        val raw = runAgent("""{"op":"act","steps":$stepsJson,"engine":${quote(engine)}}""",
+            timeoutSeconds, engine)
         val deadline = System.currentTimeMillis() + 1200
         while (System.currentTimeMillis() < deadline && generation.get() == before) {
             Thread.sleep(50)
         }
         if (generation.get() != before) awaitSettled(timeoutSeconds)
         return raw
+    }
+
+    /**
+     * Lo stato della pagina adesso: quante mutazioni ha visto il suo osservatore,
+     * da quanto non ne vede, indirizzo e fuoco.
+     *
+     * Serve a Python per dire se un click ha **fatto qualcosa**, invece di
+     * rispondere «ok» a una pagina che non si e' mossa. Il conteggio vive nel
+     * documento: dopo una navigazione riparte da zero, e anche quello e' un
+     * cambiamento.
+     */
+    fun settle(timeoutSeconds: Long = DEFAULT_TIMEOUT_SECONDS, engine: String = ENGINE_V2): String =
+        runAgent("""{"op":"settle","engine":${quote(engine)}}""", timeoutSeconds, engine)
+
+    /**
+     * Un elemento e' pronto a ricevere un'azione? Lo cerca per [ref], o per
+     * [role] e [name] quando il ref e' di prima della navigazione.
+     *
+     * `ready` falso porta la ragione (`why`): spento, coperto, senza misura, non
+     * ancora sulla pagina. E' l'attesa delle pagine che si disegnano in due tempi:
+     * il bottone c'e' ma non risponde finche' il loro JavaScript non e' arrivato.
+     */
+    fun probe(
+        ref: String, role: String, name: String,
+        timeoutSeconds: Long = DEFAULT_TIMEOUT_SECONDS, engine: String = ENGINE_V2,
+    ): String {
+        val args = """{"op":"probe","ref":${quote(ref)},"role":${quote(role)},""" +
+            """"name":${quote(name)},"engine":${quote(engine)}}"""
+        return runAgent(args, timeoutSeconds, engine)
     }
 
     fun read(ref: String, maxChars: Int, timeoutSeconds: Long = DEFAULT_TIMEOUT_SECONDS): String {
