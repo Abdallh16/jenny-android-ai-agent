@@ -68,3 +68,42 @@ def test_ensure_home_creates_the_folders_once(_home) -> None:
 def test_all_files_is_off_without_android(_home) -> None:
     assert home_files.all_files_enabled() is False
     assert home_files.roots() == [(_home).resolve()]
+
+
+def test_save_page_text_refuses_a_non_http_address(_home) -> None:
+    out = asyncio.run(home_files.SavePageTextTool().execute(url="file:///etc/passwd"))
+    assert out.startswith("Error:")
+
+
+def test_save_page_text_writes_the_readable_text_into_notes(_home, monkeypatch) -> None:
+    html = "<html><body><nav>menu</nav><article><p>" + ("real text " * 40) + "</p></article></body></html>"
+
+    class _Response:
+        text = html
+
+        def raise_for_status(self) -> None:
+            return None
+
+    class _Client:
+        def __init__(self, *a, **k) -> None:
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *a) -> None:
+            return None
+
+        async def get(self, *a, **k):
+            return _Response()
+
+    import httpx
+
+    monkeypatch.setattr(httpx, "AsyncClient", _Client)
+    out = asyncio.run(
+        home_files.SavePageTextTool().execute(url="https://example.com/a/b")
+    )
+    assert "notes/example-com-" in out
+    saved = list((_home / "notes").glob("*.md"))
+    assert len(saved) == 1
+    assert "real text" in saved[0].read_text(encoding="utf-8")

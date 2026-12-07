@@ -560,6 +560,79 @@ class FileInfoTool(_HomeTool):
         return "\n".join(lines)
 
 
+@tool_parameters(
+    tool_parameters_schema(
+        url=StringSchema("the page to save (http or https)"),
+        path=StringSchema("where to put it, relative to your home (default: notes/<host>-<date>.md)"),
+        required=["url"],
+    )
+)
+class SavePageTextTool(_HomeTool):
+    """Salva il testo leggibile di una pagina in un file della casa.
+
+    ``web_fetch`` ha gia' un ``savedTo``, ma e' una **cache**: vive in
+    ``.jenny/tool-results/web-pages/`` e si svuota da sola dopo qualche giorno.
+    Questo e' l'altro mestiere — «tieni questa pagina», un file in ``notes/`` che
+    resta, si ritrova con ``workspace_tree`` e si rilegge con ``read_file``.
+    """
+
+    name = "save_page_text"
+    description = (
+        "Save the readable text of a page into your own folder as a markdown file, so it is "
+        "still there next week. Use it when he says keep this, or when you will need the page "
+        "again: web_fetch's savedTo is a cache that gets cleaned up, this is a file you keep. "
+        "It fetches the page plainly, so a page that only exists after JavaScript can come "
+        "back thin — read that one with browser_read and write it with write_file instead."
+    )
+
+    async def execute(self, url: str = "", path: str = "", **kwargs: Any) -> str:
+        address = str(url or "").strip()
+        if not address.startswith(("http://", "https://")):
+            return "Error: give me an http or https address."
+        try:
+            import httpx
+        except Exception:  # pragma: no cover - il pacchetto c'e' sempre sul telefono
+            return "Error: no HTTP client in this build."
+        try:
+            async with httpx.AsyncClient(timeout=30, follow_redirects=True) as client:
+                response = await client.get(
+                    address, headers={"User-Agent": "Mozilla/5.0 (Linux; Android 10) Kira"}
+                )
+                response.raise_for_status()
+                html = response.text
+        except Exception as exc:  # noqa: BLE001
+            return f"Error: could not fetch that page: {exc}"
+        try:
+            from jenny.agent.tools.page_text import extract
+
+            text = extract(html, address)
+        except Exception:  # noqa: BLE001
+            text = ""
+        if not text.strip():
+            return (
+                "Error: that page has no readable text — it probably needs JavaScript. "
+                "Open it with browser_read and save it with write_file instead."
+            )
+        try:
+            target = _resolve(path) if path else _default_note_path(address)
+        except HomePathError as exc:
+            return f"Error: {exc}"
+        try:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(text, encoding="utf-8")
+        except OSError as exc:
+            return f"Error: could not write it: {exc.strerror or exc}"
+        return f"Saved {len(text):,} characters of {address} to {_relative(target)}."
+
+
+def _default_note_path(url: str) -> Path:
+    """``notes/<host>-<data>.md``: si ritrova senza doversi ricordare il nome."""
+    from urllib.parse import urlsplit
+
+    host = (urlsplit(url).hostname or "page").replace(".", "-")[:40] or "page"
+    return home_root() / "notes" / f"{host}-{time.strftime('%Y-%m-%d')}.md"
+
+
 def _kind(path: Path) -> str:
     """Il tipo come lo direbbe una persona, non come lo dice ``mimetypes``."""
     suffix = path.suffix.lower()
@@ -587,6 +660,7 @@ def _kind(path: Path) -> str:
 
 TOOLS = [
     WorkspaceTreeTool,
+    SavePageTextTool,
     FileMoveTool,
     FileCopyTool,
     FileDeleteTool,
