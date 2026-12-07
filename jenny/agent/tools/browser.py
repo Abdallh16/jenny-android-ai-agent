@@ -1060,12 +1060,22 @@ class BrowserDoTool(_BrowserToolBase):
             return f"Error: {out['error']}"
         _remember_focus(self._session, steps, out.get("results") or [])
 
+        results = out.get("results") or []
         lines = []
-        for r in out.get("results", []):
+        for r in results:
             mark = "ok" if r.get("ok") else "FAILED"
             detail = r.get("error") or r.get("selected") or ""
             lines.append(f"  {r.get('i')}. {r.get('action')}: {mark}{' — ' + detail if detail else ''}")
         header = "steps run:\n" + "\n".join(lines) if lines else "no steps run"
+        # Un passo fallito si legge come un errore, con la sua ragione, e non
+        # come un elenco in cui si nota il "FAILED" se lo si cerca. Il 07/12
+        # l'utente ha visto «خطأ تقني» per un `isDisabled is not defined`: il
+        # dettaglio c'era, ma in fondo a un elenco, e nessuno lo ha letto.
+        failed = [r for r in results if not r.get("ok")]
+        if failed:
+            first = failed[0]
+            why = first.get("error") or "the step did not run"
+            header = f"Error: {first.get('action') or 'step'} failed — {why}\n" + header
 
         # La guardia lavora **durante** la navigazione, quindi non puo' finire nel
         # risultato dei passi: si ritira qui, altrimenti un blocco resta muto e il

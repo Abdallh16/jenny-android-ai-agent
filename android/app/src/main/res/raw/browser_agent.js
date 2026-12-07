@@ -71,6 +71,21 @@
       (el.getAttribute('type') || '').toLowerCase() === 'password';
   }
 
+  // La pagina ha disabilitato questo elemento? `el.click()` su un <button
+  // disabled> non fa niente e risponderebbe "ok": un passo che non puo'
+  // riuscire deve fallire con una ragione. `state()` fa la stessa domanda per
+  // la fotografia; questa e' la risposta secca per chi sta per agire.
+  // Il 07/12/2026 il guard l'ha chiamata per due giorni senza che esistesse:
+  // ogni click e ogni type morivano con "isDisabled is not defined".
+  function isDisabled(el) {
+    if (el.disabled === true) return true;
+    if ((el.getAttribute('aria-disabled') || '').toLowerCase() === 'true') return true;
+    // <fieldset disabled> disabilita i controlli che contiene, senza toccare
+    // il loro attributo: e' l'unico caso in cui il divieto sta su un antenato.
+    var fs = el.closest ? el.closest('fieldset[disabled]') : null;
+    return !!(fs && fs !== el);
+  }
+
   function role(el) {
     // Un campo password resta `password` qualunque `role` dichiari la pagina:
     // `<input type=password role=textbox>` passava per un textbox, e il divieto
@@ -477,7 +492,11 @@
           }
         }
       } catch (e) {
-        r.error = String(e && e.message ? e.message : e);
+        // Il messaggio vero, con il passo che l'ha prodotto: "isDisabled is not
+        // defined" da solo non diceva ne' dove ne' cosa. Il 07/12 l'utente ha
+        // letto «خطأ تقني» perche' il dettaglio non arrivava fino a lui.
+        var why = String(e && e.message ? e.message : e);
+        r.error = 'the page script failed on this step (' + a + '): ' + why;
         results.push(r); break;
       }
       results.push(r);
@@ -562,6 +581,6 @@
     if (ARGS.op === 'read') return JSON.stringify(read(ARGS));
     return JSON.stringify({ error: 'unknown op: ' + ARGS.op });
   } catch (e) {
-    return JSON.stringify({ error: 'JS: ' + String(e && e.message ? e.message : e) });
+    return JSON.stringify({ error: 'the page script failed: ' + String(e && e.message ? e.message : e) });
   }
 })(__ARGS__);

@@ -284,3 +284,15 @@ def test_the_prompt_tells_her_a_missing_result_is_a_failure() -> None:
     text = _contract({"chrome_open"})
     assert "no result, a refusal or an error is a" in text.lower().replace("\n", " ")
     assert "never fill in a missing result" in text.lower()
+
+
+def test_a_browser_failure_is_never_a_reason_to_switch_to_chrome() -> None:
+    """7/12/2026: il contratto diceva che un errore dei `browser_*` «e' una
+    ragione» per passare ai `chrome_*`, e lei offriva Chrome quando un click
+    falliva. Il browser di Kira e' la superficie: un errore si dice, con la sua
+    ragione, e si riprova dentro la stessa sessione."""
+    text = _contract({"browser_open", "browser_snapshot", "chrome_open"})
+    flat = " ".join(text.split())
+    assert "A `chrome_*` or `browser_*` error that says so is a reason" not in flat
+    assert "A failure inside Kira's browser is never a reason to switch" in flat
+    assert "never offer it because a `browser_*` step failed" in flat

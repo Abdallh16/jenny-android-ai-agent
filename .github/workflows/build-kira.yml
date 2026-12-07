@@ -74,19 +74,19 @@ jobs:
           "$BT/apksigner" verify --verbose --print-certs "$APK"
           "$BT/aapt2" dump badging "$APK" | grep -E "package:|sdkVersion|native-code|application-label:"
           unzip -l "$APK" | grep -oE "lib/[a-z0-9_-]+/" | sort | uniq -c
-          cp "$APK" kira-2.1.0-kira3-armv7.apk
-          sha256sum kira-2.1.0-kira3-armv7.apk | tee kira.sha256
+          cp "$APK" kira-2.1.0-kira4-armv7.apk
+          sha256sum kira-2.1.0-kira4-armv7.apk | tee kira.sha256
       - uses: actions/upload-artifact@v4
         with:
           name: kira-armv7
           path: |
-            kira-2.1.0-kira3-armv7.apk
+            kira-2.1.0-kira4-armv7.apk
             kira.sha256
       - name: Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release delete v2.1.0-kira3 --yes --cleanup-tag 2>/dev/null || true
-          gh release create v2.1.0-kira3 kira-2.1.0-kira3-armv7.apk kira.sha256 --target "$GITHUB_SHA" \
-            --title "Kira 2.1.0-kira3 (armeabi-v7a)" \
-            --notes "Kira: a modified build of Jenny v2.1.0 (AGPL-3.0) with extra tools. Chrome fallback (chrome_*), MCP with OAuth, browser watch and copy, a visible Download/Kira folder, Arabic interface with RTL, and a sleep-when-idle background lifecycle. This build fixes the chrome_* tools, which were missing from the tool list in 2.1.0-kira1, and adds the clean gateway shutdown on sleep plus a one-time battery-optimisation prompt. Package com.abdallah.pocketagent with the same signing key as Pocket Agent, so it updates over it and keeps its data. See MODIFICATIONS.md. Not affiliated with flagDiZero."
+          gh release delete v2.1.0-kira4 --yes --cleanup-tag 2>/dev/null || true
+          gh release create v2.1.0-kira4 kira-2.1.0-kira4-armv7.apk kira.sha256 --target "$GITHUB_SHA" \
+            --title "Kira 2.1.0-kira4 (armeabi-v7a)" \
+            --notes "Kira: a modified build of Jenny v2.1.0 (AGPL-3.0) with extra tools. Kira's own in-app browser (browser_*), Chrome tools (chrome_*), MCP with OAuth, browser watch and copy, a visible Download/Kira folder, Arabic interface with RTL, and a sleep-when-idle background lifecycle. This build fixes page interaction: a guard in the injected page script called a function that was never defined, so every click and every type failed with the message that the function was not defined. A failed step now comes back as a specific error naming the step and the reason, Kira no longer offers the phone's Chrome when her own browser fails, and the injected page script is executed by a node test against a DOM fixture instead of only being read. Package com.abdallah.pocketagent with the same signing key as Pocket Agent, so it updates over it and keeps its data. See MODIFICATIONS.md. Not affiliated with flagDiZero."

@@ -301,6 +301,10 @@ class TestDo:
         out = await _tool(BrowserDoTool).execute(steps=[{"action": "click", "ref": "1:e3"}])
         assert "FAILED" in out
         assert "version 1" in out
+        # E in testa, come errore: il 07/12 l'utente ha letto «خطأ تقني» per un
+        # passo fallito, perche' il dettaglio stava in fondo a un elenco.
+        assert out.startswith("Error: click failed — ")
+        assert "version 1" in out.splitlines()[0]
 
 
 class TestLifecycle:
