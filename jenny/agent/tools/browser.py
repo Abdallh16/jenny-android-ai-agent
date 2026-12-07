@@ -427,6 +427,13 @@ async def _watch_idle(session: _Session, idle_s: int) -> None:
                 continue
             logger.info("Browser session {} closed after {:.0f}s idle", session.owner, idle_for)
             await _destroy_browser_async(session)
+            # Via anche la voce: una `_Session` senza WebView lasciata nel
+            # dizionario si conta come "browser aperto" (v.
+            # `jenny.runtime.lifecycle._browser_sessions`) e terrebbe su il
+            # processo per sempre. Chi riusa il proprietario deve comunque
+            # ripartire da una sessione nuova.
+            if _SESSIONS.get(session.owner) is session:
+                del _SESSIONS[session.owner]
             return
 
 
@@ -489,6 +496,36 @@ async def _destroy_browser_async(session: _Session) -> None:
     closing = asyncio.ensure_future(asyncio.to_thread(_close_bridge, bridge))
     closing.add_done_callback(lambda _f: _release_slot(slot, epoch))
     await asyncio.shield(closing)
+
+
+async def close_all_sessions() -> int:
+    """Chiude ogni sessione viva, col suo flush. Ritorna quante ne ha chiuse.
+
+    Serve a **prima del sonno**: ``close()`` in Kotlin e' il punto in cui il
+    profilo principale scrive i cookie su disco (``cookieManager.flush()``), e
+    un processo che muore con la WebView viva li perde — l'utente si ritrova
+    sloggato alla riapertura, che e' il difetto segnalato il 07/12/2026.
+    Non e' ``reset_browser_state``: quello e' il giro d'avvio, sincrono e su un
+    loop che non esiste ancora; questo e' asincrono e gira sul loop vivo.
+
+    Una sessione per volta, col suo lucchetto: una chiamata in volo finisce
+    prima di chiudere, invece di essere strappata a meta'.
+    """
+    closed = 0
+    for session in list(_SESSIONS.values()):
+        if session.instance is None:
+            continue
+        try:
+            async with session.lock:
+                if session.instance is None:
+                    continue
+                await _destroy_browser_async(session)
+                closed += 1
+        except Exception:
+            logger.opt(exception=True).debug("Browser session close before sleep failed")
+        if _SESSIONS.get(session.owner) is session:
+            del _SESSIONS[session.owner]
+    return closed
 
 
 def _decode(raw: Any) -> dict[str, Any]:

@@ -12,6 +12,7 @@ import { PeersPanel, peersSummary } from './mobile-peers.js';
 import { takeNativePairLink, takeStashedPairLink, watchPairLinks } from './shared/peer-link.js';
 import { getProviderBrand } from './shared/provider-brand.js';
 import { botName } from './shared/bot-name.js';
+import { mascotSide, setMascotSide } from './shared/mascot.js';
 import { DEFAULT_API_BASE, NO_AUTOCORRECT, normalizeApiBase } from './shared/api-base.js';
 import {
   BatteryExemptionCard,
@@ -93,7 +94,7 @@ export const DRAWERS = {
     sections: ['whoThinks', 'parameters', 'battery', 'system'],
   },
   hands: {
-    sections: ['webSearch', 'position', 'ssh', 'telegram', 'remote', 'peers', 'homeNet', 'skill', 'scheduling', 'browser', 'gateway', 'mcp'],
+    sections: ['webSearch', 'position', 'ssh', 'telegram', 'remote', 'peers', 'homeNet', 'skill', 'behaviour', 'scheduling', 'mascot', 'activity', 'browser', 'gateway', 'mcp'],
   },
   /* In Memoria «file» e' l'**ultima**, e non e' un dettaglio d'ordine: da
      quando quella scheda contiene l'esploratore vero la sua altezza dipende da
@@ -389,6 +390,9 @@ export class SettingsController {
       system: () => this._group('system', i18n.t('settings.system'), this._renderSystem(d)),
       // Mani
       webSearch: () => this._group('webSearch', i18n.t('settings.webSearch'), this._renderWebSearch(d)),
+      mascot: () => this._group('mascot', i18n.t('settings.mascot.title'), this._renderMascot()),
+      behaviour: () => this._group('behaviour', i18n.t('settings.behaviour.title'), this._renderBehaviour()),
+      activity: () => this._group('activity', i18n.t('settings.activity.title'), this._renderActivity()),
       browser: () => this._group('browser', i18n.t('settings.browser.title'), this._renderBrowser()),
       gateway: () => this._group('gateway', i18n.t('settings.gateway.title'), this._renderGateway()),
       mcp: () => this._group('mcp', i18n.t('settings.mcp.title'), this._renderMcp()),
@@ -1502,6 +1506,146 @@ export class SettingsController {
      E' la riga che rende verificabile dall'esterno una cosa che si vede solo
      dal comportamento — la notifica che sparisce. Senza, "non dorme" e "dorme
      ma qualcosa la riaccende" sono indistinguibili senza logcat. */
+  /* «سلوكها» (07/12/2026): le righe che scrive **lui** su come deve comportarsi.
+     Vivono in `BEHAVIOUR.md` nella sua casa, entrano nel prompt dopo SOUL.md —
+     dove le due cose si contraddicono vince lui — e si vedono qui una per una,
+     con la data, perche' "cosa gli ho detto di fare" deve essere una cosa che
+     si legge, non che si ricorda. */
+  _renderBehaviour() {
+    return `<p class="settings-hint" style="margin:0 0 8px;font-size:12px;color:var(--text-faint)">${
+      i18n.t('settings.behaviour.hint')}</p>
+      <div class="settings-field">
+        <textarea id="behaviour-input" class="settings-select" rows="3"
+          placeholder="${i18n.t('settings.behaviour.placeholder')}"></textarea>
+      </div>
+      <div class="settings-actions">
+        <button class="settings-btn-add" type="button" id="behaviour-add">${i18n.t('settings.behaviour.add')}</button>
+      </div>
+      <div id="behaviour-list"><p class="settings-hint">${i18n.t('settings.loading')}</p></div>
+      <div class="settings-actions">
+        <button class="settings-action" type="button" id="behaviour-undo">${i18n.t('settings.behaviour.undo')}</button>
+        <button class="settings-action" type="button" id="behaviour-clear">${i18n.t('settings.behaviour.clear')}</button>
+      </div>`;
+  }
+
+  async _loadBehaviour() {
+    const gen = this._gen;
+    const box = this.contentEl.querySelector('#behaviour-list');
+    if (!box) return;
+    let res = null;
+    try {
+      res = await rpc.behaviour('list');
+    } catch {
+      res = null;
+    }
+    if (this._stale(gen) || !this.contentEl.contains(box)) return;
+    const items = (res && res.entries) || [];
+    if (!items.length) {
+      box.innerHTML = `<p class="settings-hint">${i18n.t('settings.behaviour.empty')}</p>`;
+      return;
+    }
+    box.innerHTML = items.map((e) => `<div class="settings-row"><div class="settings-row-main">
+        <span class="settings-row-value">${escapeHtml(e.text)}</span>
+        <span class="settings-row-hint">${escapeHtml(e.at || '')}</span>
+      </div></div>`).join('');
+  }
+
+  /* «النشاط»: cosa ha fatto, con l'ora e l'esito. Il registro lo scrive
+     `jenny.runtime.audit` a ogni chiamata di tool; qui si legge e basta. */
+  _renderActivity() {
+    return `<p class="settings-hint" style="margin:0 0 8px;font-size:12px;color:var(--text-faint)">${
+      i18n.t('settings.activity.hint')}</p>
+      <div id="activity-list"><p class="settings-hint">${i18n.t('settings.loading')}</p></div>`;
+  }
+
+  async _loadActivity() {
+    const gen = this._gen;
+    const box = this.contentEl.querySelector('#activity-list');
+    if (!box) return;
+    let res = null;
+    try {
+      res = await rpc.audit('list', { limit: 40 });
+    } catch {
+      res = null;
+    }
+    if (this._stale(gen) || !this.contentEl.contains(box)) return;
+    const items = (res && res.entries) || [];
+    if (!items.length) {
+      box.innerHTML = `<p class="settings-hint">${i18n.t('settings.activity.empty')}</p>`;
+      return;
+    }
+    box.innerHTML = items.map((e) => {
+      const when = new Date(Number(e.ts) || 0);
+      const time = `${String(when.getHours()).padStart(2, '0')}:${String(when.getMinutes()).padStart(2, '0')}`;
+      const args = e.args && Object.keys(e.args).length ? JSON.stringify(e.args) : '';
+      return `<div class="settings-row"><div class="settings-row-main">
+          <span class="settings-row-value">${escapeHtml(String(e.tool || ''))}${
+            e.ok ? '' : ' ⚠'}</span>
+          <span class="settings-row-hint">${time} · ${escapeHtml(args).slice(0, 120)}</span>
+        </div></div>`;
+    }).join('');
+  }
+
+  /* L'interruttore «tutti i file»: spento di serie, e sopra c'e' scritto cosa
+     vuol dire accenderlo. Lo stato vero lo dice il telefono (permesso di
+     sistema **e** scelta), non questa casella: si legge e si ridisegna. */
+  async _loadHomeSwitch() {
+    const gen = this._gen;
+    const box = this.contentEl.querySelector('#home-all-files');
+    if (!box) return;
+    let res = null;
+    try {
+      res = await rpc.home('status');
+    } catch {
+      res = null;
+    }
+    if (this._stale(gen) || !this.contentEl.contains(box)) return;
+    const hint = this.contentEl.querySelector('#home-all-files-hint');
+    if (!res || res.available === false) {
+      box.checked = false;
+      box.disabled = true;
+      if (hint) hint.textContent = i18n.t('settings.files.allFilesUnavailable');
+      return;
+    }
+    box.checked = Boolean(res.enabled);
+    if (hint) hint.textContent = res.enabled
+      ? i18n.t('settings.files.allFilesOn')
+      : i18n.t('settings.files.allFilesHint');
+    if (!box.dataset.wired) {
+      box.dataset.wired = '1';
+      box.addEventListener('change', async () => {
+        try {
+          const out = await rpc.home('setAllFiles', { enabled: box.checked });
+          /* Accendendolo senza permesso il telefono apre la sua schermata: la
+             casella resta com'e' finche' il permesso non c'e' davvero. */
+          if (out && out.available !== false) box.checked = Boolean(out.enabled);
+        } catch {
+          box.checked = !box.checked;
+          showToast(i18n.t('settings.saveError'), 'error');
+        }
+        this._loadHomeSwitch();
+      });
+    }
+  }
+
+  /* Dove sta lei. Non e' un capriccio: dal bordo destro copriva la riga delle
+     azioni dell'ultima bolla (Copia), che ora ha comunque la sua fascia
+     riservata in fondo alla chat. La scelta e' del telefono, non del server:
+     vive in `localStorage` (shared/mascot.js), come la taglia. */
+  _renderMascot() {
+    const side = mascotSide();
+    const btn = (value, label) => `<button type="button" class="settings-seg-btn${
+      side === value ? ' is-on' : ''}" data-mascot-side="${value}">${label}</button>`;
+    return `<div class="settings-field">
+        <span class="settings-label">${i18n.t('settings.mascot.side')}</span>
+        <div class="settings-seg" role="group" aria-label="${i18n.t('settings.mascot.side')}">${
+          btn('right', i18n.t('settings.mascot.right'))}${
+          btn('left', i18n.t('settings.mascot.left'))}</div>
+      </div>
+      <p class="settings-hint" style="margin:6px 0 0;font-size:12px;color:var(--text-faint)">${
+        i18n.t('settings.mascot.sideHint')}</p>`;
+  }
+
   _renderGateway() {
     return `<div id="gateway-block">
       <div class="settings-field settings-toggle-row">
@@ -1551,8 +1695,20 @@ export class SettingsController {
       ].join(' · ');
       return;
     }
-    const parts = [i18n.t('settings.gateway.awake'), i18n.t(`settings.gateway.reason.${code}`)];
     const due = Number(res.nextDueMs || 0) - Date.now();
+    /* Dorme davvero: la riga non puo' cominciare con "shgala" (in esecuzione)
+       e finire con "niente da fare, quindi dorme" — era una contraddizione
+       dentro la stessa riga. Il verbo lo sceglie `awake`, che e' la verita'
+       salvata da Kotlin, non l'ultimo giro del ciclo. */
+    if (res.awake === false) {
+      const asleepParts = [i18n.t('settings.gateway.asleep')];
+      if (due > 0) {
+        asleepParts.push(i18n.t('settings.gateway.nextDue', { minutes: Math.max(1, Math.round(due / 60000)) }));
+      }
+      el.textContent = asleepParts.join(' · ');
+      return;
+    }
+    const parts = [i18n.t('settings.gateway.awake'), i18n.t(`settings.gateway.reason.${code}`)];
     if (due > 0) {
       parts.push(i18n.t('settings.gateway.nextDue', { minutes: Math.max(1, Math.round(due / 60000)) }));
     } else if (!res.nextDueMs) {
@@ -2317,6 +2473,14 @@ export class SettingsController {
    */
   _renderFile() {
     return `
+      <div class="settings-field settings-toggle-row">
+        <label class="settings-label" for="home-all-files">${i18n.t('settings.files.allFiles')}</label>
+        <label class="toggle-switch">
+          <input type="checkbox" id="home-all-files">
+          <span class="toggle-slider"></span>
+        </label>
+      </div>
+      <p class="settings-hint" style="margin:6px 0 10px;font-size:12px;color:var(--text-faint)" id="home-all-files-hint">${i18n.t('settings.files.allFilesHint')}</p>
       <p class="settings-hint" style="margin:0 0 10px;font-size:12px;color:var(--text-faint)">${i18n.t('workshop.file.desc')}</p>
       <div class="ws-explorer" id="settings-file-explorer">
         <div class="ws-bar">
@@ -3076,6 +3240,64 @@ export class SettingsController {
   }
 
   _wireSections() {
+    // Il lato di Jenny: due bottoni, una scelta, e si ridisegna (la scelta
+    // vive in localStorage, quindi non c'e' niente da salvare sul server).
+    // «سلوكها» e «النشاط»: si caricano dopo il disegno, come la riga della
+    // porta in fondo (`_loadGateway`), perche' la pagina non deve aspettare.
+    if (this.contentEl.querySelector('#behaviour-list')) {
+      const input = this.contentEl.querySelector('#behaviour-input');
+      const add = this.contentEl.querySelector('#behaviour-add');
+      if (add) {
+        add.addEventListener('click', async () => {
+          const text = (input && input.value || '').trim();
+          if (!text) return;
+          try {
+            await rpc.behaviour('add', { text });
+            if (input) input.value = '';
+          } catch {
+            showToast(i18n.t('settings.saveError'), 'error');
+          }
+          this._loadBehaviour();
+        });
+      }
+      const undo = this.contentEl.querySelector('#behaviour-undo');
+      if (undo) {
+        undo.addEventListener('click', async () => {
+          try {
+            await rpc.behaviour('undo');
+          } catch {
+            showToast(i18n.t('settings.saveError'), 'error');
+          }
+          this._loadBehaviour();
+        });
+      }
+      const wipe = this.contentEl.querySelector('#behaviour-clear');
+      if (wipe) {
+        wipe.addEventListener('click', async () => {
+          const ok = await confirmDialog({
+            title: i18n.t('settings.behaviour.clear'),
+            message: i18n.t('settings.behaviour.clearConfirm'),
+            confirmLabel: i18n.t('settings.behaviour.clear'),
+          });
+          if (!ok) return;
+          try {
+            await rpc.behaviour('clear');
+          } catch {
+            showToast(i18n.t('settings.saveError'), 'error');
+          }
+          this._loadBehaviour();
+        });
+      }
+      this._loadBehaviour();
+    }
+    if (this.contentEl.querySelector('#activity-list')) this._loadActivity();
+    if (this.contentEl.querySelector('#home-all-files')) this._loadHomeSwitch();
+
+    for (const btn of this.contentEl.querySelectorAll('[data-mascot-side]')) {
+      btn.addEventListener('click', () => {
+        if (setMascotSide(btn.dataset.mascotSide) === mascotSide()) this.render();
+      });
+    }
     // Active config fields → auto-save on change
     for (const key of ['max_tokens', 'temperature', 'reasoning_effort', 'main_reasoning_effort',
       'context_window_tokens']) {

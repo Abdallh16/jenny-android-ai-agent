@@ -55,4 +55,8 @@
   if (read('jenny-mascot-hidden') === '1') {
     document.documentElement.setAttribute('data-jenny-hidden', '');
   }
+  // Il lato (07/12/2026): stesso anti-flash della taglia. La chiave la scrive
+  // `setMascotSide` in shared/mascot.js, che la riapplica a runtime.
+  document.documentElement.setAttribute(
+    'data-jenny-side', read('jenny-mascot-side') === 'left' ? 'left' : 'right');
 })();

@@ -1291,6 +1291,17 @@ class GatewayContainer:
         """
         if self._stop_reason is not None:
             return
+        # Il browser si chiude **prima** che il processo muoia: e' il punto in
+        # cui `close()` in Kotlin scrive i cookie del profilo su disco, e un
+        # processo ucciso con la WebView viva li perde — l'utente si ritrova
+        # sloggato alla riapertura (segnalato il 07/12/2026). Non blocca lo
+        # spegnimento: un errore qui si logga e si va avanti.
+        try:
+            from jenny.agent.tools import browser
+
+            await browser.close_all_sessions()
+        except Exception:
+            logger.opt(exception=True).debug("browser close before sleep failed")
         self._stop_reason = reason
         logger.info("Clean shutdown requested: {}", reason)
         self._stop_event.set()

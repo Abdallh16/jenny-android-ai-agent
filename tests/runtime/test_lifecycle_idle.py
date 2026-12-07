@@ -8,9 +8,15 @@ fissano le due direzioni.
 
 from __future__ import annotations
 
+import time
 from types import SimpleNamespace
 
-from jenny.runtime.lifecycle import DEFAULT_GRACE_MS, decide, idle_report
+from jenny.runtime.lifecycle import (
+    BROWSER_ACTIVE_WINDOW_S,
+    DEFAULT_GRACE_MS,
+    decide,
+    idle_report,
+)
 
 NOW = 1_700_000_000_000
 MINUTE = 60_000
@@ -54,6 +60,66 @@ def test_a_queued_message_keeps_the_process_up() -> None:
     assert report.running is True
     assert report.pending_inbound == 1
     assert decide(report, now_ms=NOW).sleep is False
+
+
+def _browser_session(*, live: bool = True, busy: bool = False, idle_for: float = 999.0):
+    """Una sessione finta con la sola cosa che il ciclo di vita guarda."""
+    return SimpleNamespace(
+        instance=object() if live else None,
+        lock=SimpleNamespace(locked=lambda: busy),
+        last_use=time.monotonic() - idle_for,
+    )
+
+
+def test_an_open_browser_session_by_itself_is_not_work(monkeypatch) -> None:
+    """Aperta e ferma non e' lavoro: la WebView costa memoria, non un turno.
+
+    Contarla teneva su il processo per sempre — la notifica "sta lavorando" che
+    non se ne andava piu' dopo una sessione di browser chiusa da un pezzo, e la
+    riga in Impostazioni che diceva ``المتصفح مفتوح`` (07/12/2026).
+    """
+    from jenny.agent.tools import browser
+    from jenny.runtime.lifecycle import _browser_sessions
+
+    monkeypatch.setattr(browser, "_SESSIONS", {"main": _browser_session()})
+    assert _browser_sessions() == 0
+    report = idle_report(agent=_agent(), bus=_bus(), cron=_cron(), now_ms=NOW)
+    assert report.running is False
+    assert decide(report, now_ms=NOW).sleep is True
+
+
+def test_a_browser_call_in_flight_is_work(monkeypatch) -> None:
+    """Il lucchetto preso vuol dire che la sta guidando adesso."""
+    from jenny.agent.tools import browser
+    from jenny.runtime.lifecycle import _browser_sessions
+
+    monkeypatch.setattr(browser, "_SESSIONS", {"main": _browser_session(busy=True, idle_for=600.0)})
+    assert _browser_sessions() == 1
+    report = idle_report(agent=_agent(), bus=_bus(), cron=_cron(), now_ms=NOW)
+    assert report.running is True
+    assert report.code == "browser"
+
+
+def test_a_page_just_moved_is_work_for_a_while_then_is_not(monkeypatch) -> None:
+    """``browser_open`` torna prima che la pagina abbia finito di caricare."""
+    from jenny.agent.tools import browser
+    from jenny.runtime.lifecycle import _browser_sessions
+
+    monkeypatch.setattr(browser, "_SESSIONS", {"main": _browser_session(idle_for=1.0)})
+    assert _browser_sessions() == 1
+    monkeypatch.setattr(
+        browser, "_SESSIONS", {"main": _browser_session(idle_for=BROWSER_ACTIVE_WINDOW_S + 5)}
+    )
+    assert _browser_sessions() == 0
+
+
+def test_a_session_without_a_webview_never_counts(monkeypatch) -> None:
+    """La voce resta nel dizionario anche dopo la chiusura: non e' una pagina."""
+    from jenny.agent.tools import browser
+    from jenny.runtime.lifecycle import _browser_sessions
+
+    monkeypatch.setattr(browser, "_SESSIONS", {"main": _browser_session(live=False, busy=True)})
+    assert _browser_sessions() == 0
 
 
 def test_an_open_browser_session_keeps_the_process_up() -> None:

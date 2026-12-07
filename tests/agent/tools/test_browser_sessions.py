@@ -91,6 +91,20 @@ class TestOneSessionPerOwner:
         assert idle.closed == 1 and _instance("idle") is None
         assert busy.closed == 0 and _instance("busy") is busy
 
+    async def test_the_idle_watcher_forgets_the_session_it_closed(self, monkeypatch):
+        """Chiudere la WebView non basta: la voce nel dizionario resta, e
+        `jenny.runtime.lifecycle` la conterebbe come "browser aperto" per
+        sempre (la notifica del 07/12/2026)."""
+        monkeypatch.setattr(browser, "_IDLE_POLL_S", 0.02)
+        _install(monkeypatch)
+        await _snap("idle", idle_s=0.1)
+        for _ in range(8):
+            if _instance("idle") is None:
+                break
+            await asyncio.sleep(0.05)
+        assert _instance("idle") is None
+        assert "idle" not in browser._SESSIONS
+
     async def test_calls_of_different_owners_do_not_wait_for_each_other(self, monkeypatch):
         """Il lucchetto e' della sessione: una pagina lenta di un aiutante non
         ferma quella di un altro."""

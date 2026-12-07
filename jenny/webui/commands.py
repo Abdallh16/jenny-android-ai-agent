@@ -1574,6 +1574,12 @@ _COMMAND_FAMILIES: dict[str, tuple[str, str]] = {
     "browser": ("jenny.webui.browser_commands", "BROWSER_COMMANDS"),
     # Perche' e' sveglia e quando torna a dormire (`gateway.status`).
     "gateway": ("jenny.webui.gateway_commands", "GATEWAY_COMMANDS"),
+    # «سلوكها»: le righe che scrive lui su come deve comportarsi (07/12/2026).
+    "behaviour": ("jenny.webui.behaviour_commands", "BEHAVIOUR_COMMANDS"),
+    # «النشاط»: cosa ha fatto, con l'ora e l'esito — il registro dei tool.
+    "audit": ("jenny.webui.audit_commands", "AUDIT_COMMANDS"),
+    # La casa, e l'interruttore «tutti i file» (spento di serie).
+    "home": ("jenny.webui.home_commands", "HOME_COMMANDS"),
 }
 
 

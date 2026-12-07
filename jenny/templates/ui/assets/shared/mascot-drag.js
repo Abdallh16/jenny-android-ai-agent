@@ -21,7 +21,7 @@
  *  la Jenny della casa e quella dell'officina sono la stessa.
  */
 
-import { OUT_SHIFT_RATIO } from './mascot.js';
+import { OUT_SHIFT_RATIO, mascotSide } from './mascot.js';
 import {
   FEET, LOAD_MS, airStretch, aroundFeet, heldStretch, impactSquash, loadLegs, walkStart,
 } from './mascot-squash.js';
@@ -195,16 +195,22 @@ export function bindMascotDrag(host) {
     fs.raf = requestAnimationFrame(loop);
   };
 
-  /* Atterraggio. Il bordo è uno solo, il destro (v. shared/mascot.js): da
-     dovunque sia caduta ci torna a piedi. Qui si decide solo *dove* del bordo
-     arriva — al dock o fuori — e quanto tempo le serve per arrivarci. */
+  /* Atterraggio. Il bordo è **uno solo**, quello scelto in Impostazioni
+     (`mascotSide()`, default destro): da dovunque sia caduta ci torna a piedi.
+     Qui si decide solo *dove* del bordo arriva — al dock o fuori — e quanto
+     tempo le serve per arrivarci. */
   const settle = () => {
     if (fs.settled) return;
     fs.settled = true;
     // Presa dal bordo e lasciata nella metà sinistra, attraversare lo schermo
     // è già il gesto: la si ritrova a riposo al bordo, non aperta. Se era
     // fuori resta fuori (v. finish()).
-    if (!isOut() && fs.x < vw() / 2) fs.targetOut = false;
+    // "Lasciata nella metà opposta al suo bordo" = il gesto era attraversare.
+    // Con il bordo a sinistra la metà opposta è la destra: il confronto si
+    // specchia con lei, altrimenti un lancio verso il suo stesso bordo
+    // resterebbe "fuori" invece di rientrare.
+    const onLeft = mascotSide() === 'left';
+    if (!isOut() && (onLeft ? fs.x > vw() / 2 : fs.x < vw() / 2)) fs.targetOut = false;
     const r = host.el.getBoundingClientRect();
     fs.bx = r.left + fs.w * PIVOT_X;
     fs.by = r.top + fs.h * PIVOT_Y;
@@ -215,7 +221,9 @@ export function bindMascotDrag(host) {
       // Esce (l'unico cambio che un volo fa). Il cambio di stato avviene solo
       // a fine volo (fs.after): la x di arrivo lo anticipa di uno scarto
       // d'ancoraggio verso l'interno.
-      fs.xT = fs.bx - fs.w * OUT_SHIFT_RATIO;
+      // Lo scarto d'ancoraggio va **verso l'interno**: negativo a destra,
+      // positivo a sinistra.
+      fs.xT = fs.bx + (onLeft ? 1 : -1) * fs.w * OUT_SHIFT_RATIO;
       fs.after = () => setOut(true);
     }
     /* La scadenza fissa del rilascio bastava quando il bordo era quello più

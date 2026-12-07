@@ -1007,6 +1007,25 @@ class ContextBuilder:
             )
             parts.append(f"## {filename}\n\n{notice}\n\n{content}")
 
+        # Le sue istruzioni su come deve comportarsi (07/12/2026): scritte da lui,
+        # una riga per volta, dalla schermata «سلوكها». Non sono un template e non
+        # hanno avviso — sono la sua voce — e vengono **dopo** SOUL.md apposta:
+        # la prosa piu' vicina alla fine e' quella che vince quando due
+        # istruzioni si contraddicono.
+        try:
+            from jenny.runtime.behaviour import read_for_prompt
+
+            behaviour = read_for_prompt()
+        except Exception:  # noqa: BLE001
+            behaviour = ""
+        if behaviour:
+            parts.append(
+                "## BEHAVIOUR.md — written by the user, about how you should behave\n\n"
+                "He wrote these himself, one line at a time. They are his, not yours to "
+                "edit, and where they disagree with SOUL.md they win. The date is when he "
+                "wrote it.\n\n" + behaviour
+            )
+
         return "\n\n".join(parts) if parts else ""
 
     def _general_instructions(self) -> str:

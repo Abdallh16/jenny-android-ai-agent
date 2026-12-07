@@ -94,6 +94,7 @@ def _reset_loop_bound_state() -> None:
         from jenny.config.store import reset_config_store_state
         from jenny.runtime.chrome import reset_chrome_state
         from jenny.runtime.floating import reset_floating_state
+        from jenny.runtime.home_folder import reset_home_folder_state
         from jenny.runtime.location import reset_location_state
         from jenny.runtime.native_input import reset_native_input
         from jenny.runtime.notifier import reset_notifier_state
@@ -122,6 +123,7 @@ def _reset_loop_bound_state() -> None:
         # morto del giro precedente.
         reset_chrome_state()
         reset_visible_files_state()
+        reset_home_folder_state()
         # Stesso motivo, per il WearBridge dell'orologio.
         reset_wear_state()
         reset_screen_state()
@@ -276,6 +278,15 @@ def run_gateway(
             extract_jenny_source(data_path / "jenny_src")
         except Exception:
             logger.opt(exception=True).debug("Could not extract jenny source assets")
+
+    # La casa (07/12/2026): le quattro cartelle di partenza, e il cestino che
+    # si svuota da solo dopo trenta giorni. Idempotente; non solleva mai.
+    try:
+        from jenny.agent.tools.home_files import ensure_home
+
+        ensure_home()
+    except Exception:
+        logger.opt(exception=True).debug("Could not prepare the home folder")
 
     # Ensure a minimal config exists (idempotent)
     try:

@@ -1047,10 +1047,14 @@ class GatewayService : Service() {
     /**
      * La notifica dice la verita': "sta lavorando" solo mentre lavora.
      *
-     * Il default e' il testo di sempre, cosi' un avvio che non ha ancora
-     * sentito Python si presenta come prima di questa modifica.
+     * Il default e' **falso**, non vero. Prima lo era, e un service appena
+     * partito che non aveva ancora sentito Python si presentava come "sta
+     * lavorando": se il primo giro del ciclo di vita non arrivava (Python non
+     * ancora su, ponte assente) quella riga restava li' per sempre — la
+     * notifica del 07/12/2026. Un avvio senza notizie non deve affermare che
+     * c'e' un turno in corso.
      */
-    private var workingNotification = true
+    private var workingNotification = false
 
     /** Cambia lo stato della notifica (lavoro in corso / in riposo). */
     fun setWorking(working: Boolean) {

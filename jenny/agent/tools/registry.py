@@ -1,6 +1,7 @@
 """Tool registry for dynamic tool management."""
 
 import json
+import time
 from typing import TYPE_CHECKING, Any, Callable
 
 from jenny.agent.tool_error_policy import TOOL_ERROR_RETRY_HINT
@@ -207,6 +208,8 @@ class ToolRegistry:
         if error:
             return error + hint
 
+        started = time.monotonic()
+        ok = True
         try:
             assert tool is not None  # guarded by prepare_call()
             result = await tool.execute(**params)
@@ -214,12 +217,31 @@ class ToolRegistry:
             # mis-classificazione di output legittimi che iniziano per "Error").
             if isinstance(result, ToolResult):
                 rendered = render_for_model(result)
+                ok = bool(result.ok)
                 return rendered if result.ok else rendered + hint
             if is_error_text(result):
+                ok = False
                 return result + hint
             return result
         except Exception as e:
+            ok = False
             return f"Error executing {name}: {str(e)}" + hint
+        finally:
+            # Il registro dell'attivita' (07/12/2026): ogni chiamata, con l'ora,
+            # gli argomenti e l'esito. Scritto qui e non nei singoli tool perche'
+            # qui passano **tutte** — comprese quelle che falliscono prima di
+            # entrare nel tool, che sono proprio quelle che si va a cercare.
+            try:
+                from jenny.runtime import audit
+
+                audit.record(
+                    name,
+                    params,
+                    ok=ok,
+                    ms=int((time.monotonic() - started) * 1000),
+                )
+            except Exception:  # noqa: BLE001
+                pass
 
     @property
     def tool_names(self) -> list[str]:

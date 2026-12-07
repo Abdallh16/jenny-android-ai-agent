@@ -1814,6 +1814,15 @@ body {
   min-height: calc(var(--vv-height, 100dvh) - var(--dock-height));
 }
 :root.mode-chat .chat-area { overflow: visible; }
+/* Lo spazio di Jenny in fondo alla chat (07/12/2026). Lei sta **sopra** il
+   composer, e l'ultima bolla scorreva fino a infilare la sua riga delle azioni
+   (Copia) sotto di lei: il pulsante c'era e non si poteva premere. La fascia
+   riservata e' alta quanto il suo personaggio — `--jenny-art-h`, il 73% del
+   quadrato, lo stesso numero che la casa usa per le sue stanze — e vale da
+   tutte e due le parti, perche' non dipende dal bordo: e' altezza, non lato. */
+:root.mode-chat .chat-area {
+  padding-bottom: calc(14px + var(--jenny-size) * var(--jenny-art-h));
+}
 
 /* L'intestazione della chat, in cima e ferma — l'altra meta' di `.chat-bottom`,
    e per la stessa ragione. Nelle altre viste dell'officina il mount sta in una
@@ -6911,6 +6920,25 @@ dialog.image-lightbox::backdrop { background: transparent; }
   -webkit-touch-callout: none;
   transform: translateZ(0);
   transition: right 0.3s cubic-bezier(0.2, 0.8, 0.3, 1.15);
+}
+/* ── Il lato (07/12/2026) ──
+   `data-jenny-side="left"` su <html> (shared/mascot.js). Il bordo sinistro e'
+   lo specchio esatto del destro: stesso ancoraggio in negativo, stessa
+   transizione, e `scaleX(-1)` perche' al bordo lei deve guardare **dentro** —
+   l'arte di lato e' disegnata per il bordo destro e a sinistra guarderebbe
+   fuori, di spalle alla schermata. Lo specchio e' sulla sprite intera: le pose
+   (squash, lean, saluto) sono figlie, quindi si specchiano con lei.
+   Il volo no: `mascot-drag.js` la fa volare in coordinate di schermo su un
+   layer suo (`host.fly`), che non e' dentro questa regola. */
+:root[data-jenny-side="left"] .jenny-duo {
+  right: auto;
+  left: calc(var(--jenny-size) * var(--jenny-dock) * -1);
+  transition-property: left;
+  transform: translateZ(0) scaleX(-1);
+}
+:root[data-jenny-side="left"] .jenny-duo.out {
+  right: auto;
+  left: calc(var(--jenny-size) * var(--jenny-out) * -1);
 }
 /* Sopra una lightbox lei si vede ma non si tocca. La lightbox si chiude
    toccando dovunque, e un tocco che finisse su di lei chiuderebbe la chat

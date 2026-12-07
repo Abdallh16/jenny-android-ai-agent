@@ -5,11 +5,12 @@
  * «Jenny» della casa (`home-jenny.js`). Nasconderla vale solo per la casa: le
  * regole stanno in `home-style.css`, e l'officina non le carica.
  *
- * Il lato non c'è più (24/09/2026): Jenny sta **sempre a destra**, in casa e in
- * officina, e dopo un lancio ci torna a piedi da dovunque l'hai lasciata. A
- * sinistra il resto dell'interfaccia — testo, fumetti, riga di lavoro — le si
- * allineava male; e il lato non era una scelta, solo il ricordo dell'ultimo
- * lancio.
+ * Il lato (tornato il 07/12/2026): **destra** per default, **sinistra** se
+ * l'utente lo sceglie in Impostazioni. Fino al 24/09/2026 il lato era il
+ * ricordo dell'ultimo lancio — non una scelta — e a sinistra il resto
+ * dell'interfaccia le si allineava male; ora la scelta è esplicita e chi la fa
+ * ha lo spazio riservato in fondo alla chat (`--jenny-art-h`), così non copre
+ * più la riga delle azioni dell'ultima bolla.
  *
  * Il bianco/nero non c'è più (08/09/2026): l'arte esiste in una sola
  * variante, a colori, col nome piano.
@@ -37,6 +38,10 @@ function writeStorage(key, value) {
 
 const SIZE_KEY = 'jenny-mascot-scale';
 const HIDDEN_KEY = 'jenny-mascot-hidden';
+/* Il lato. Chiave nuova: quelle di prima (`jenny-mascotte-side`,
+   `jenny-mascotte-dock-side`) sono fra le chiavi morte qui sotto, e un valore
+   rimasto da allora non deve decidere dove sta oggi. */
+const SIDE_KEY = 'jenny-mascot-side';
 /* La taglia ha cambiato scala il 25/11/2026. Prima era `jenny-mascot-size`
    (e fino al 25/09/2026 `jenny-mascotte-size`) con 120/160/210 px; ora va da
    piccola a quella che era la media, con una nuova in mezzo: 120/140/160. Il
@@ -125,6 +130,35 @@ export function applyMascotHidden() {
   else root.removeAttribute?.('data-jenny-hidden');
 }
 
+/** Il lato in cui sta ferma: 'right' (default) o 'left'. */
+export function mascotSide() {
+  const s = readStorage(SIDE_KEY);
+  return s === 'left' || s === 'right' ? s : 'right';
+}
+
+/** Cambia lato. Vale subito: `data-jenny-side` su <html> sposta l'ancoraggio,
+ *  specchia l'arte (al bordo sinistro deve guardare dentro, non fuori) e
+ *  riserva lo spazio giusto in fondo alla chat. */
+export function setMascotSide(side) {
+  const normalized = side === 'left' ? 'left' : 'right';
+  writeStorage(SIDE_KEY, normalized);
+  applyMascotSide();
+  window.dispatchEvent(new CustomEvent('mascotchange', {
+    detail: { hidden: mascotHidden(), size: mascotSize(), side: normalized },
+  }));
+  return normalized;
+}
+
+/** Scrive il lato su <html> come `data-jenny-side`. Lo stesso attributo lo
+ *  mette `bootstrap.js` al primo fotogramma, perche' lei non compaia a destra
+ *  e salti a sinistra. */
+export function applyMascotSide() {
+  // `?.` come in `applyMascotHidden`: questo modulo si importa anche da un
+  // documento finto (i test), dove `setAttribute` non c'e' e un import che
+  // solleva vorrebbe dire nessuna mascotte.
+  document.documentElement.setAttribute?.('data-jenny-side', mascotSide());
+}
+
 export function mascotSize() {
   const s = readStorage(SIZE_KEY);
   return s in MASCOT_SIZES ? s : 'sm'; // default: piccola
@@ -200,3 +234,6 @@ function applyDockAnchors() {
    il flusso invece che sul bordo. Un modulo, invece, viene valutato prima che
    qualunque elemento esista. */
 applyDockAnchors();
+/* Il lato serve al primo fotogramma quanto la taglia: un `right` che vale
+   ancora per un frame e' una mascotte che salta da un bordo all'altro. */
+applyMascotSide();

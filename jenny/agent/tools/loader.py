@@ -92,6 +92,7 @@ _HARDCODED_TOOL_MODULES = [
     "phone",
     "chrome",
     "visible_files",
+    "home_files",
 ]
 
 

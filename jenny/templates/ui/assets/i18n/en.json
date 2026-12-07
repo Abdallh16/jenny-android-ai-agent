@@ -708,6 +708,7 @@
       "title": "Background",
       "hint": "Kira in the background",
       "awake": "Running now",
+      "asleep": "Asleep right now",
       "note": "She runs only while there is work. With nothing to do she shuts down and the notification goes away.",
       "nextDue": "Wakes again in {minutes} min",
       "noDue": "Nothing scheduled",
@@ -723,6 +724,34 @@
       },
       "keepAwake": "Stay awake for Telegram",
       "keepAwakeHint": "On, she stays up and keeps the notification so Telegram messages are answered while the app is closed."
+    },
+    "mascot": {
+      "title": "Kira on screen",
+      "side": "Her side",
+      "right": "Right",
+      "left": "Left",
+      "sideHint": "She stands beside the chat. If she covers the copy button, put her on the left."
+    },
+    "behaviour": {
+      "title": "How she behaves",
+      "hint": "Write here how you want her to act. These lines sit next to her personality, and where the two disagree, yours win.",
+      "placeholder": "For example: when I say done, close the chat straight away.",
+      "add": "Add",
+      "undo": "Remove the last one",
+      "clear": "Clear all",
+      "clearConfirm": "Clear everything you wrote? It cannot be undone.",
+      "empty": "Nothing yet. The first line you write starts applying from her next reply."
+    },
+    "activity": {
+      "title": "Activity",
+      "hint": "Everything she did, with the time and the result. This is a log: it cannot be edited.",
+      "empty": "Nothing yet."
+    },
+    "files": {
+      "allFiles": "Let Kira use all the phone's files",
+      "allFilesHint": "Off. Kira works inside her own folder, plus whatever you pick for her with the phone's file picker. Everything else is closed to her.",
+      "allFilesOn": "On: every tool she has — including any tool she writes later — can read and write every file on the phone. Turn it off as soon as you are done.",
+      "allFilesUnavailable": "This needs Android 11 or newer. On this phone Kira reaches your files only when you pick them for her."
     }
   },
   "common": {

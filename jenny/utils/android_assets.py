@@ -21,6 +21,10 @@ if TYPE_CHECKING:
 _USER_OWNED_TEMPLATES = [
     "AGENTS.md", "SOUL.md", "USER.md",
     "memory/MEMORY.md",
+    # La mappa della sua casa (07/12/2026): si crea al primo avvio e poi e' sua
+    # — la tiene aggiornata lei, e un aggiornamento dell'app non deve
+    # riscriverle l'unico file che le dice dove mette le cose.
+    "HOME.md",
 ]
 
 # Prompt di sistema. Non li scrive nessun utente: sono il codice sorgente del
@@ -105,6 +109,9 @@ _RETIRED_TEMPLATE_DIGESTS: dict[str, dict[str, str]] = {
     # si butta via per un ritiro.
     "SOUL.md": {
         "a0f394a72f1a7148b338ae4f0f0ab44b93d1763081994fbe2f9b7f6015c32461": "v2.1.0-kira2 and earlier",
+        # La SOUL di Kira prima che fosse *sua* (07/12/2026): calda ma generica,
+        # senza l'egiziano esplicito e senza la riga che le vieta di ripetersi.
+        "b6a2d59d356e67d7b69eeda2f575224aa45eb94abb81dfd8fa01a34bfd736642": "v2.1.0-kira3 to v2.1.0-kira5",
     },
     # "# User Profile" con i tre blocchi di caselle, "(your name)" e le sezioni
     # fra parentesi, e — dalla riscrittura dopo — lo scaffold di prosa senza

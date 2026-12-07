@@ -16,8 +16,12 @@ Cosa conta come "lavoro in corso":
 
 - un turno in scrittura su una sessione (``AgentLoop.busy_session_keys``);
 - un aiutante vivo (``SubagentManager.live_helper_states``);
-- una sessione di browser aperta (la WebView e' ~100 MB e sta guidando
-  qualcosa);
+- una chiamata al browser in corso, o appena finita (v.
+  :data:`BROWSER_ACTIVE_WINDOW_S`): la WebView sta guidando qualcosa.
+  Una sessione **aperta e ferma** non e' lavoro: la WebView costa memoria, ma
+  tenerla su vuol dire tenere su tutto il processo, e la notifica con lui. La
+  sessione si riapre quando serve, e chiuderla non perde niente che non sia
+  una pagina da ricaricare;
 - un messaggio in ingresso gia' in coda (``MessageBus.inbound``);
 - un job del cron in esecuzione adesso.
 
@@ -29,6 +33,7 @@ quindi qui serve solo il numero, non un'altra sveglia.
 from __future__ import annotations
 
 import json
+import time
 from dataclasses import dataclass
 from typing import Any
 
@@ -36,6 +41,13 @@ from typing import Any
 # e riaccendersi: un job fra tre minuti non giustifica un ciclo di spegnimento
 # e riavvio del runtime.
 DEFAULT_GRACE_MS = 5 * 60 * 1000
+
+# Quanto una sessione di browser resta "al lavoro" dopo l'ultima chiamata.
+# Il lucchetto dice "c'e' una chiamata in volo"; questa finestra copre il
+# secondo caso che il lucchetto non vede — una pagina appena aperta che sta
+# ancora caricando — e scade da sola. Trenta secondi: il tempo di un caricamento
+# lento, non di una pausa caffe'.
+BROWSER_ACTIVE_WINDOW_S = 30.0
 
 
 @dataclass(frozen=True)
@@ -116,16 +128,54 @@ def _live_helpers(agent: Any) -> int:
 
 
 def _browser_sessions() -> int:
-    """Le sessioni di browser aperte. Import pigro: il modulo tira dentro Kotlin."""
+    """Le sessioni di browser che stanno lavorando **adesso**. Import pigro.
+
+    Il modulo tira dentro Kotlin, quindi si importa solo qui.
+
+    Non ``len(_SESSIONS)``, e nemmeno "una WebView viva": una sessione aperta e
+    ferma non sta guidando niente. Contarla teneva su il processo per sempre —
+    la notifica "sta lavorando" che non se ne andava piu' dopo una sessione di
+    browser chiusa da un pezzo (07/12/2026), e la riga in Impostazioni che
+    diceva ``المتصفح مفتوح``. Conta solo chi ha una chiamata in volo o una
+    pagina appena mossa: v. :func:`_browser_busy`.
+    """
     try:
         from jenny.agent.tools import browser
     except Exception:
         return 0
     sessions = _attr(browser, "_SESSIONS", None)
-    try:
-        return len(sessions or {})
-    except TypeError:
+    if not isinstance(sessions, dict):
         return 0
+    now = time.monotonic()
+    busy = 0
+    for session in list(sessions.values()):
+        if getattr(session, "instance", None) is None:
+            continue
+        if _browser_busy(session, now):
+            busy += 1
+    return busy
+
+
+def _browser_busy(session: Any, now: float) -> bool:
+    """Una chiamata in volo (lucchetto preso) o una pagina appena mossa.
+
+    Il lucchetto e' della sessione e ``browser._call`` lo tiene per tutta la
+    durata: e' la definizione esatta di "la sta guidando". La finestra su
+    ``last_use`` copre il ritorno anticipato di ``browser_open``, che lascia la
+    pagina ancora in caricamento.
+    """
+    lock = getattr(session, "lock", None)
+    locked = getattr(lock, "locked", None)
+    if callable(locked):
+        try:
+            if locked():
+                return True
+        except Exception:
+            pass
+    last_use = getattr(session, "last_use", 0.0)
+    if not isinstance(last_use, (int, float)):
+        return False
+    return (now - float(last_use)) < BROWSER_ACTIVE_WINDOW_S
 
 
 def _pending_inbound(bus: Any) -> int:
