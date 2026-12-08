@@ -144,7 +144,7 @@ def next_free_name(workspace: str | Path, base: str) -> str:
 
 
 class _ClipboardTool(Tool):
-    _scopes = {"core", "subagent"}
+    _scopes = {"core", "orchestrator", "subagent"}
 
     def __init__(self, workspace: str | Path) -> None:
         self._workspace = safe_expanduser(str(workspace))
@@ -182,13 +182,10 @@ class ClipboardSaveTool(_ClipboardTool):
 
     name = "clipboard_save"
     description = (
-        "Save something into YOUR OWN clipboard: a store that belongs to this app, holds many "
-        "entries at once, and survives restarts and new conversations. This is NOT the phone's "
-        "clipboard — nothing here appears when the user pastes, and the phone's clipboard "
-        "never overwrites it. Use it to keep a code snippet, a piece of text or a link for "
-        "later. Give it a short title: that title is how you read, export or delete it later. "
-        "Saving again with the same title replaces that entry. Use `browser_copy_code` to put "
-        "the page's code in here without copying it by hand."
+        "Save something into YOUR OWN clipboard: a store in this app, many entries, kept "
+        "across turns and restarts. It is NOT the phone's clipboard — nothing here can be "
+        "pasted, and the phone's never overwrites it. Give it a short title: that title is how "
+        "you read, export or delete it. The same title replaces the entry."
     )
 
     async def execute(self, title: str, text: str, kind: str = "", source: str = "",
@@ -254,9 +251,8 @@ class ClipboardListTool(_ClipboardTool):
 
     name = "clipboard_list"
     description = (
-        "List the entries in YOUR OWN clipboard (the app's store, not the phone's). Shows each "
-        "entry's name, kind, size, when it was saved, where it came from and its first line. "
-        "Use it before saying you have nothing kept, and to find the name to read or export."
+        "List the entries in YOUR OWN clipboard (the app's store, not the phone's): name, kind, "
+        "size, date, source, first line. Use it before saying you have nothing kept."
     )
 
     @property
@@ -291,8 +287,7 @@ class ClipboardReadTool(_ClipboardTool):
     name = "clipboard_read"
     description = (
         "Read one entry back from YOUR OWN clipboard by name. Long entries come back cut at "
-        f"{READ_CHARS} characters — the whole thing is still in the store, and "
-        "`clipboard_export` writes it out as a file."
+        f"{READ_CHARS} characters; `clipboard_export` writes the whole thing to a file."
     )
 
     @property
@@ -329,9 +324,8 @@ class ClipboardDeleteTool(_ClipboardTool):
 
     name = "clipboard_delete"
     description = (
-        "Delete one entry from YOUR OWN clipboard by name. It removes only that entry — nothing "
-        "else in the app is touched. Export it first with `clipboard_export` if the user might "
-        "still want it as a file."
+        "Delete one entry from YOUR OWN clipboard by name — only that entry. Export it first "
+        "with `clipboard_export` if the user might still want it."
     )
 
     async def execute(self, name: str, **kwargs: Any) -> str:
@@ -368,10 +362,9 @@ class ClipboardExportTool(_ClipboardTool):
 
     name = "clipboard_export"
     description = (
-        "Write one entry of YOUR OWN clipboard out as a real file on the phone: it lands in "
-        "the app's downloads folder and in the phone's visible folder (Pictures/Kira), the same "
-        "place `download_file` saves to, so the user can open it and send it. Use it when the "
-        "user wants the code or the text as a file, or asks where it went."
+        "Write one entry of YOUR OWN clipboard out as a real file on the phone, in "
+        "downloads/ and in Pictures/Kira like `download_file`. Use it when the user wants the "
+        "code or the text as a file."
     )
 
     async def execute(self, name: str, filename: str = "", **kwargs: Any) -> str:

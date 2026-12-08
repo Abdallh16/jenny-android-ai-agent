@@ -72,10 +72,8 @@ def _readable_name(alt: str, url: str) -> str:
         filename=StringSchema("Optional name for the saved file, without extension."),
         app=StringSchema("Optional: a Kira App's slug, to save it in that app's photos."),
         page=BooleanSchema(description=(
-            "Take the biggest picture straight out of the open page instead of fetching an "
-            "address: an <img> or a <canvas>, read from inside the page. Use it when the "
-            "page's own download button cannot be pressed (it sits under an overlay), or when "
-            "the picture is drawn by the page and has no address at all."
+            "Read the biggest image or canvas straight out of the open page, no clicking. Use it "
+            "when the download button cannot be pressed or the picture has no address."
         )),
     )
 )
@@ -91,9 +89,8 @@ class SaveImageTool(Tool):
         "gallery folder — the copy is best effort, so the file you have is the one in downloads/. "
         "No arguments lists the page's images (number, real size, alt, largest variant); then "
         "call it again with `ref`. Already have the image's own address? Pass `url`. A web page "
-        "is refused: HTML back means the address was the page. If the page's download button "
-        "cannot be pressed, or the picture has no address at all, pass `page=true`: the biggest "
-        "image or canvas is read straight out of the page, with no clicking."
+        "is refused: HTML back means the address was the page. A download button you cannot "
+        "press is not a dead end: pass `page=true`."
     )
 
     def __init__(self, workspace: str | Path, android_context: Any = None,

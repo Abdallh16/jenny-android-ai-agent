@@ -757,7 +757,6 @@ class GatewayService : Service() {
         instance = null
         locationTypeHeld = false
         mainHandler.removeCallbacks(sleepFallback)
-        mainHandler.removeCallbacks(workingStaleCheck)
         // La mascotte flottante non sopravvive al gateway che le dà la voce: è
         // una finestra che accetta domande, e senza nessuno che risponda
         // resterebbe a schermo a raccogliere testo per un agente che non c'è.
@@ -1058,78 +1057,22 @@ class GatewayService : Service() {
     private var workingNotification = false
 
     /**
-     * Perche' lavora, come lo dice Python (`lifecycle.IdleReport.code`):
-     * `busy_turn`, `helpers`, `browser`, `inbound`.
+     * Cambia lo stato della notifica (lavoro in corso / in riposo).
      *
-     * Il corpo della notifica cambia con la ragione. Prima ce n'era una sola,
-     * generica («risponde o esegue un compito»), e su un telefono fermo da ore
-     * con un aiutante piantato diceva una cosa che non era vera (08/12/2026).
+     * **Nessun timer qui.** Prima c'era un `workingStaleCheck` che, dopo dieci
+     * minuti di silenzio, spegneva da solo la notifica: era un secondo modo di
+     * decidere la stessa cosa, e poteva dire «sta lavorando» per dieci minuti
+     * dopo che il turno era finito. Adesso lo stato e' quello che dice Python,
+     * che lo legge da un contatore di turni vivi: nessun turno, riposo
+     * (08/12/2026, kira12).
      */
-    private var workingCode = ""
-
-    /**
-     * Quanto silenzio basta perche' "sta lavorando" diventi una bugia.
-     *
-     * Il ponte parla a ogni giro del ciclo di vita: se non parla piu' per
-     * dodici minuti, Python non sta lavorando — e' fermo, o e' morto, o il
-     * ponte non c'e'. Dodici e non tre perche' un giro lento (un turno lungo,
-     * un telefono che dorme) non deve far lampeggiare la notifica.
-     */
-    private val STALE_WORKING_MS = 12 * 60_000L
-
-    /** Quando il ponte ha parlato l'ultima volta, in orologio monotono. */
-    private var lastHeardMs = 0L
-
-    /**
-     * Il silenzio che spegne il "sta lavorando" (08/12/2026).
-     *
-     * La segnalazione dell'utente era uno screenshot della tendina con
-     * «كيرا شغالة» mentre lei non faceva niente. Contare solo gli aiutanti
-     * davvero vivi ne ha tolto una causa; questa e' l'altra strada della stessa
-     * bugia: se il ponte non parla piu', la notifica non deve continuare a
-     * dire che c'e' un turno in corso. Scende a "in riposo" e ci resta finche'
-     * qualcuno non torna a parlare — non si spegne il service da qui: quello
-     * resta una decisione del ciclo di vita, che sa anche delle scadenze.
-     */
-    private val workingStaleCheck = object : Runnable {
-        override fun run() {
-            if (!isRunning || !workingNotification) return
-            val quiet = SystemClock.elapsedRealtime() - lastHeardMs
-            if (quiet < STALE_WORKING_MS) {
-                mainHandler.postDelayed(this, STALE_WORKING_MS - quiet)
-                return
-            }
-            Log.i(TAG, "Notification: nothing heard for ${quiet}ms, out of working")
-            workingNotification = false
-            workingCode = ""
-            getSystemService(NotificationManager::class.java)
-                ?.notify(NOTIFICATION_ID, buildNotification())
-        }
-    }
-
-    /**
-     * Il ponte ha parlato adesso: la notifica puo' continuare a dire "lavora",
-     * e il silenzio riparte da qui.
-     */
-    private fun noteHeard() {
-        lastHeardMs = SystemClock.elapsedRealtime()
-        mainHandler.removeCallbacks(workingStaleCheck)
-        mainHandler.postDelayed(workingStaleCheck, STALE_WORKING_MS)
-    }
-
-    /** Cambia lo stato della notifica (lavoro in corso / in riposo). */
-    fun setWorking(working: Boolean, code: String = "") {
-        val nextCode = if (working) code else ""
-        // Prima del ritorno anticipato: un giro che ripete lo stesso stato e'
-        // comunque il ponte che parla, ed e' quello che tiene viva la notifica.
-        if (working) noteHeard() else mainHandler.removeCallbacks(workingStaleCheck)
-        if (workingNotification == working && workingCode == nextCode) return
+    fun setWorking(working: Boolean) {
+        if (workingNotification == working) return
         workingNotification = working
-        workingCode = nextCode
         if (!isRunning) return
         getSystemService(NotificationManager::class.java)
             ?.notify(NOTIFICATION_ID, buildNotification())
-        Log.i(TAG, "Notification state: working=$working code=$workingCode")
+        Log.i(TAG, "Notification state: working=$working")
     }
 
     /**
@@ -1217,13 +1160,9 @@ class GatewayService : Service() {
         // Cosa sta facendo, non "sta lavorando": la frase la sceglie la
         // ragione che manda Python. Una ragione che non conosciamo torna alla
         // frase generica — meglio quella che una riga vuota.
+        // Due frasi, e basta: sta lavorando (un turno gira) o e' in riposo.
         val text = when {
-            workingNotification -> when (workingCode) {
-                "helpers" -> R.string.kira_working_helpers
-                "browser" -> R.string.kira_working_browser
-                "inbound" -> R.string.kira_working_inbound
-                else -> R.string.kira_working_text
-            }
+            workingNotification -> R.string.kira_working_text
             keepAwake -> R.string.kira_keepawake_text
             else -> R.string.kira_idle_text
         }

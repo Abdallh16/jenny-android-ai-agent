@@ -48,12 +48,11 @@ class KiraLifecycleBridge(private val context: Context) {
         }
         // Prudente: un campo mancante vale "sta lavorando", mai "puoi dormire".
         val running = if (report.has("running")) report.optBoolean("running", true) else true
-        // La notifica segue **`working`**, non `running`: Python dice `running`
-        // anche per un lucchetto di sessione fermo da un giorno (prudenza sul
-        // sonno), e `working` quando c'e' stato un segno di vita negli ultimi
-        // dieci minuti. Senza il campo si ricade su `running`, che e' quel che
-        // faceva prima (08/12/2026).
-        val working = if (report.has("working")) report.optBoolean("working", running) else running
+        // La notifica segue **`working`**, non `running`: `running` e' la
+        // prudenza sul sonno (un lucchetto fermo la tiene su), `working` e' un
+        // turno che gira adesso. Senza il campo non si dice «sta lavorando»:
+        // una notifica che tace e' meglio di una che mente (08/12/2026, kira12).
+        val working = report.optBoolean("working", false)
         val nextDueMs = report.optLong("nextDueMs", 0L)
         val reason = report.optString("reason", "")
         // La ragione in forma traducibile (`IdleReport.code`): il corpo della
@@ -66,7 +65,7 @@ class KiraLifecycleBridge(private val context: Context) {
         GatewayQuiet.noteNextDue(nextDueMs)
 
         val live = service ?: return """{"sleep":false,"reason":"the gateway is not running"}"""
-        live.setWorking(working, code)
+        live.setWorking(working)
         // "Resta su per Telegram": l'utente ha scelto la notifica in cambio
         // dell'ascolto. Vale prima di ogni altra ragione.
         if (GatewayQuiet.isKeepAwake(context)) {

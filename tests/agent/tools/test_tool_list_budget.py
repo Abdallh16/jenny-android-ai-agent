@@ -29,7 +29,12 @@ from jenny.config.schema import ToolsConfig
 # l'utente) e senza di lui il modello inventava un SVG o salvava l'HTML sotto un
 # nome ``.jpg``. La sua descrizione e' gia' stata stretta al minimo: il resto del
 # margine e' il tool nuovo, non una crescita indistinta.
-_ORCHESTRATOR_MAX_CHARS = 38_500
+# 41.500 dal 08/12/2026 (kira12): cinque tool nuovi, `clipboard_save/list/
+# read/delete/export`, sono il magazzino degli appunti che l'utente ha chiesto
+# — e senza lo scope `orchestrator` (acceso di default) non li avrebbe. Il
+# tetto sale di quanto costano loro e non di piu': la crescita resta un numero
+# che qualcuno deve guardare in faccia.
+_ORCHESTRATOR_MAX_CHARS = 41_500
 
 _PER_TOOL_MAX_CHARS = {
     "note": 2_000,

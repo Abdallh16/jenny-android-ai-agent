@@ -2899,7 +2899,23 @@ class AgentLoop(
         except Exception:  # noqa: BLE001 — vedi docstring
             logger.opt(exception=True).debug("Subagent handled mark failed for {}", task_id)
 
-    async def _process_message(
+    async def _process_message(self, *args: Any, **kwargs: Any) -> TurnOutcome:
+        """Un turno, **contato mentre gira**.
+
+        Il contatore e' quello che la notifica legge per dire «sta lavorando»
+        (v. ``jenny/runtime/live_turns.py``): si alza qui, si abbassa nel
+        ``finally``, e non esiste nessun altro modo di alzarlo — quindi nessuno
+        stato puo' dire «sta lavorando» senza un turno dietro.
+        """
+        from jenny.runtime import live_turns
+
+        live_turns.begin()
+        try:
+            return await self._process_message_inner(*args, **kwargs)
+        finally:
+            live_turns.end()
+
+    async def _process_message_inner(
         self,
         msg: InboundMessage,
         session_key: str | None = None,

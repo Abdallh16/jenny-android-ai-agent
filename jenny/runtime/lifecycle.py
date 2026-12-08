@@ -159,6 +159,21 @@ def _call(obj: Any, name: str, default: Any) -> Any:
         return default
 
 
+def _turns_running() -> bool:
+    """C'e' un turno che sta girando **adesso**?
+
+    Il contatore lo alza ``agent.loop._process_message`` e lo abbassa il suo
+    ``finally``: nessun altro lo tocca, quindi non c'e' uno stato che possa
+    dire «sta lavorando» senza un turno dietro.
+    """
+    from jenny.runtime import live_turns
+
+    try:
+        return live_turns.active() > 0
+    except Exception:  # noqa: BLE001 - una misura non deve cadere
+        return False
+
+
 def _busy_sessions(agent: Any) -> tuple[str, ...]:
     keys = _call(agent, "busy_session_keys", ())
     return tuple(keys or ())
@@ -315,6 +330,13 @@ def _measure(
     """Il corpo di :func:`idle_report`, senza il ricordo dell'ultima misura."""
     pending = _pending_inbound(bus)
     busy = _busy_sessions(agent)
+    # **L'unica fonte di «sta lavorando»**: un turno che sta girando adesso
+    # (v. ``jenny/runtime/live_turns.py``). Il lucchetto di sessione, gli
+    # aiutanti vivi e il segno di vita restano ragioni per *restare su*
+    # (``running``), non per dire all'utente che lei sta lavorando: possono
+    # essere veri mentre non gira niente, ed e' esattamente quello che la
+    # notifica diceva (08/12/2026, kira12).
+    working = _turns_running()
     if busy:
         if _stale_work() and not pending:
             # Il lucchetto c'e', il lavoro no: v. ``STALE_WORK_S``. Il processo
@@ -322,11 +344,11 @@ def _measure(
             return IdleReport(
                 True, 0, None,
                 "turno senza segni di vita: " + ", ".join(busy[:3]),
-                "busy_turn_stale", working=False,
+                "busy_turn_stale", working=working,
             )
         return IdleReport(
             True, pending, None,
-            "turn in corso: " + ", ".join(busy[:3]), "busy_turn", working=True,
+            "turn in corso: " + ", ".join(busy[:3]), "busy_turn", working=working,
         )
 
     helpers = _live_helpers(agent)
@@ -334,10 +356,10 @@ def _measure(
         if _stale_work() and not pending:
             return IdleReport(
                 True, 0, None,
-                f"{helpers} aiutanti senza segni di vita", "helpers_stale", working=False,
+                f"{helpers} aiutanti senza segni di vita", "helpers_stale", working=working,
             )
         return IdleReport(
-            True, pending, None, f"{helpers} aiutanti vivi", "helpers", working=True,
+            True, pending, None, f"{helpers} aiutanti vivi", "helpers", working=working,
         )
 
     sessions = _browser_sessions() if browser_sessions is None else browser_sessions
@@ -347,12 +369,12 @@ def _measure(
         )
 
     if pending:
-        return IdleReport(True, pending, None, f"{pending} messaggi in coda", "inbound")
+        return IdleReport(True, pending, None, f"{pending} messaggi in coda", "inbound", working=working)
 
     due = _next_due(cron, now_ms)
     if due is None:
-        return IdleReport(False, 0, None, "niente in corso e niente in agenda", "idle_empty")
-    return IdleReport(False, 0, due, "in attesa della prossima scadenza", "idle_scheduled")
+        return IdleReport(False, 0, None, "niente in corso e niente in agenda", "idle_empty", working=working)
+    return IdleReport(False, 0, due, "in attesa della prossima scadenza", "idle_scheduled", working=working)
 
 
 def decide(report: IdleReport, *, now_ms: int, grace_ms: int = DEFAULT_GRACE_MS) -> Decision:
