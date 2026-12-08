@@ -1528,8 +1528,14 @@ class BrowserDoTool(_BrowserToolBase):
         )
         if combined.get("unsupported"):
             combined = {}
-        if isinstance(combined.get("act"), dict):
-            out = combined["act"]
+        parsed_act: Any = None
+        if isinstance(combined.get("actJson"), str):
+            try:
+                parsed_act = json.loads(combined["actJson"])
+            except ValueError:
+                parsed_act = None
+        if isinstance(parsed_act, dict):
+            out = parsed_act
             reacted: bool | None = bool(combined.get("reacted"))
             step_ms = int(combined.get("ms") or 0)
         else:

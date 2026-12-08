@@ -324,7 +324,7 @@ class BrowserCdp(
             }
             else -> {
                 header.write(0x80 or 127)
-                for (shift in longArrayOf(56, 48, 40, 32, 24, 16, 8, 0)) {
+                for (shift in intArrayOf(56, 48, 40, 32, 24, 16, 8, 0)) {
                     header.write(((payload.size.toLong() shr shift) and 0xFF).toInt())
                 }
             }

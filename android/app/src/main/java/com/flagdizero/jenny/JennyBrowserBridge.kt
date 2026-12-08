@@ -1001,12 +1001,14 @@ class JennyBrowserBridge(context: Context, slot: Int, private val persistent: Bo
         }
         if (!reacted && differs(marks, state)) reacted = true
         return try {
-            val out = JSONObject()
-            out.put("act", JSONTokener(raw).nextValue())
-            out.put("reacted", reacted)
-            out.put("state", JSONObject(state))
-            out.put("ms", System.currentTimeMillis() - started)
-            out.toString()
+            // L'esito del blocco viaggia come **stringa**: annidare un oggetto
+            // qui dentro vuol dire fidarsi di come la libreria JSON di Android
+            // serializza un `Any`, e il lato Python lo rilegge comunque.
+            JSONObject()
+                .put("actJson", raw)
+                .put("reacted", reacted)
+                .put("ms", System.currentTimeMillis() - started)
+                .toString()
         } catch (e: Exception) {
             raw
         }
