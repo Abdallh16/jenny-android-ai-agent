@@ -1191,6 +1191,43 @@ class BrowserOpenTool(_BrowserToolBase):
         return text
 
 
+@tool_parameters(tool_parameters_schema())
+class BrowserCopyCodeTool(_BrowserToolBase):
+    """Copia il codice della pagina negli appunti del telefono.
+
+    Il pulsante «copia» di una pagina chiama `navigator.clipboard` dentro la
+    pagina: in una WebView che non ha il fuoco quella chiamata fallisce anche
+    con i permessi concessi, ed e' esattamente quello che succedeva su AI Studio
+    (08/12/2026). Qui il testo si legge dalla pagina e si mette negli appunti dal
+    lato Android: funziona col pulsante della pagina o senza.
+    """
+
+    name = "browser_copy_code"
+    description = (
+        "Copy the code block on the page to the phone's clipboard, without pressing the page's "
+        "own copy button (that one fails inside an embedded browser). Use it when the user asks "
+        "for the code, or when the page's copy button did nothing. Returns how many characters "
+        "were copied and the first lines, so you can say what it was."
+    )
+
+    @property
+    def read_only(self) -> bool:
+        return True
+
+    async def execute(self, **kwargs: Any) -> Any:
+        out = await self._bridge("copyCodeFromPage", self.timeout)
+        if out.get("error"):
+            return f"Error: {out['error']}"
+        chars = int(out.get("chars") or 0)
+        preview = str(out.get("preview") or "")
+        head = preview.splitlines()[0][:80] if preview else ""
+        return (
+            f"Copied {chars} characters of code from the page to the phone's clipboard"
+            + (f" — it starts with: {head}" if head else "")
+            + ". Tell the user it is on their clipboard and they can paste it."
+        )
+
+
 @tool_parameters(
     tool_parameters_schema(
         mode=StringSchema("'diff' (default, only what changed) or 'full'"),

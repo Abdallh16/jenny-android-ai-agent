@@ -22,6 +22,8 @@ strade per scrivere un file sono due modi di sbagliare.
 
 from __future__ import annotations
 
+import base64
+import json
 import re
 import time
 from pathlib import Path
@@ -37,6 +39,20 @@ def _slug(text: str, fallback: str = "image") -> str:
     """Un nome leggibile: le parole dell'alt, non un hash."""
     cleaned = re.sub(r"[^0-9A-Za-z\u0600-\u06FF]+", "-", (text or "").strip()).strip("-")
     return (cleaned[:40] or fallback).lower()
+
+
+def _ext_for(mime: str, data: bytes) -> str:
+    """L'estensione la dicono i byte, non l'URL (che qui e' un `blob:`)."""
+    from jenny.utils.helpers import detect_image_mime
+
+    guessed = detect_image_mime(data) or mime
+    return {
+        "image/png": ".png",
+        "image/jpeg": ".jpg",
+        "image/webp": ".webp",
+        "image/gif": ".gif",
+        "image/avif": ".avif",
+    }.get(guessed, ".png")
 
 
 def _readable_name(alt: str, url: str) -> str:
@@ -93,6 +109,48 @@ class SaveImageTool(Tool):
     @classmethod
     def enabled(cls, ctx: Any) -> bool:
         return True
+
+    async def _save_page_blob(self, address: str, name: str) -> str:
+        """I byte di un `blob:` della pagina aperta, salvati come un'immagine."""
+        from jenny.agent.tools.browser import _call, _state
+
+        if self._android is None or _state(self._owner).instance is None:
+            return (
+                "Error: that image exists only inside the page, and no page is open in "
+                "Kira's browser any more. Call `browser_open` on the page and try again."
+            )
+        browser_cfg = getattr(self._cfg, "browser", None)
+        timeout = int(getattr(browser_cfg, "timeout", 30) or 30)
+        try:
+            out = await _call(
+                self._android, "blobBase64", address, timeout,
+                timeout=timeout,
+                idle_s=int(getattr(browser_cfg, "idle_close_s", 0) or 0),
+                owner=self._owner,
+                max_sessions=int(getattr(browser_cfg, "max_sessions", 3) or 3),
+            )
+        except Exception as exc:  # noqa: BLE001 - il ponte puo' mancare o cadere
+            return f"Error: could not read the image from the page: {exc}"
+        if isinstance(out, str):
+            try:
+                out = json.loads(out)
+            except ValueError:
+                return f"Error: could not read the image from the page: {out[:200]}"
+        if not isinstance(out, dict):
+            return "Error: could not read the image from the page."
+        if out.get("error"):
+            return f"Error: could not read the image from the page: {out['error']}"
+        try:
+            data = base64.b64decode(str(out.get("data") or ""), validate=False)
+        except Exception:  # noqa: BLE001 - base64 rotto = nessun file
+            return "Error: the page returned an image I could not decode."
+        if not data:
+            return "Error: the page returned an empty image."
+        from jenny.agent.tools.download import DownloadFileTool
+
+        if not Path(name).suffix:
+            name = name + _ext_for(str(out.get("mime") or ""), data)
+        return await DownloadFileTool(workspace=self._workspace).save_bytes(name, data, address)
 
     async def _page_images(self) -> dict[str, Any] | str:
         """Le immagini della pagina aperta, o la frase che dice perche' no."""
@@ -167,6 +225,12 @@ class SaveImageTool(Tool):
         from jenny.agent.tools.download import DownloadFileTool
 
         name = str(filename or "").strip() or _readable_name(alt, address)
+        if address.startswith("blob:"):
+            # Un `blob:` non e' un file su un server: vive dentro la pagina che
+            # l'ha creato (Gemini tiene cosi' l'immagine generata) e scaricarlo
+            # da fuori fallisce per progetto. I byte si leggono **nella
+            # pagina** e si salvano per la stessa strada di tutti gli altri.
+            return await self._save_page_blob(address, name)
         if Path(name).suffix:
             # Un'estensione scritta a mano e' un'ipotesi: la toglie, perche' la
             # vera la dicono i byte.

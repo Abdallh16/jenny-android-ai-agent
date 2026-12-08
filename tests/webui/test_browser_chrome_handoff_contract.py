@@ -56,3 +56,20 @@ def test_the_tool_can_ask_for_it() -> None:
     )
     consts = BrowserOpenTool.execute.__code__.co_consts
     assert any(isinstance(c, str) and "openInChrome" in c for c in consts)
+
+
+def test_the_code_fallback_does_not_need_the_page_button() -> None:
+    """`navigator.clipboard` fallisce in una WebView senza fuoco: il testo si
+    legge dalla pagina e si mette negli appunti dal lato Android."""
+    body = function_body(BRIDGE, "copyCodeFromPage")
+    assert "ClipboardManager" in body
+    assert "setPrimaryClip" in body
+    assert "querySelectorAll('pre, code" in body, "il blocco che l'utente guarda"
+
+
+def test_the_tool_is_there_and_says_what_it_copied() -> None:
+    from jenny.agent.tools.browser import BrowserCopyCodeTool
+
+    assert BrowserCopyCodeTool.name == "browser_copy_code"
+    consts = BrowserCopyCodeTool.execute.__code__.co_consts
+    assert any(isinstance(c, str) and "copyCodeFromPage" in c for c in consts)

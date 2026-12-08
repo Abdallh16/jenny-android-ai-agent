@@ -323,6 +323,43 @@ class DownloadFileTool(Tool):
         )
 
 
+    async def save_bytes(self, name: str, data: bytes, url: str = "") -> str:
+        """Salva byte che qualcuno ha **gia'** in mano.
+
+        La coda di :meth:`execute` senza il download: serve a chi i byte li ha
+        gia' — una pagina che tiene un'immagine in un `blob:` (v.
+        ``save_image``), dove scaricare l'indirizzo da fuori fallisce per
+        progetto. Il file finisce nello stesso posto degli altri: ``downloads/``
+        nel workspace, e la copia best-effort nella cartella visibile del
+        telefono.
+        """
+        safe = (safe_filename(name) if name else "") or f"download-{uuid.uuid4().hex[:8]}"
+        downloads_dir = current_write_root(self._workspace) / DOWNLOADS_SUBDIR
+        if not downloads_dir.exists():
+            journal_touch(downloads_dir)
+        ensure_dir(downloads_dir)
+        target = _unique_path(downloads_dir, safe)
+        journal_touch(target)
+        try:
+            atomic_write(target, data)
+        except OSError as e:
+            return f"Error: could not save file: {e}"
+        mime = (
+            detect_image_mime(data)
+            or mimetypes.guess_type(target.name)[0]
+            or "application/octet-stream"
+        )
+        rel = f"{DOWNLOADS_SUBDIR}/{target.name}"
+        logger.info("save_bytes: saved {} ({} bytes, {}) from {}", rel, len(data), mime, url)
+        visible = await visible_files.export_quietly(target)
+        return (
+            f"Saved {rel} ({len(data)} bytes, {mime}). "
+            + (f"{visible} " if visible else "")
+            + "Attach it with the `message` tool `media` parameter to send it in chat"
+            + (", or embed it inline as `![description](" + rel + ")`."
+               if mime.startswith("image/") else ".")
+        )
+
     def _save_app_media(self, media_dir: Path, app: str, name: str, data: bytes, url: str) -> str:
         """Una foto nelle immagini dell'app: solo immagini, con l'estensione giusta."""
         from jenny.apps.slip_view import MAX_MEDIA_BYTES, MEDIA_MIMES

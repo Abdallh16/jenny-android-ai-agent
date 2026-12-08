@@ -19,6 +19,7 @@ import androidx.webkit.ProfileStore
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import java.io.ByteArrayInputStream
+import java.io.File
 import java.net.Inet4Address
 import java.net.Inet6Address
 import java.net.InetAddress
@@ -487,6 +488,15 @@ class JennyBrowserBridge(context: Context, slot: Int, private val persistent: Bo
             } catch (e: Exception) {
                 Log.e(TAG, "Browser profile not attached", e)
             }
+        }
+        // **I download della pagina.** Un click su «scarica» in una pagina non
+        // passa da nessun nostro strumento: la WebView lo consegna qui e basta.
+        // Senza listener il file finiva nel nulla — «ha generato l'immagine, ha
+        // premuto scarica, sul telefono non e' arrivato niente» (08/12/2026).
+        // Si scarica su un thread e si consegna a `KiraFilesBridge`, la stessa
+        // porta che mette i file in Pictures/Kira.
+        wv.setDownloadListener { url, _, contentDisposition, mime, _ ->
+            capturePageDownload(url, contentDisposition, mime)
         }
         installNetworkGuardOnMain(wv, appContext)
         webView = wv
@@ -959,6 +969,131 @@ class JennyBrowserBridge(context: Context, slot: Int, private val persistent: Bo
     fun read(ref: String, maxChars: Int, timeoutSeconds: Long = DEFAULT_TIMEOUT_SECONDS): String {
         val args = """{"op":"read","ref":${quote(ref)},"maxChars":$maxChars}"""
         return runAgent(args, timeoutSeconds)
+    }
+
+    /**
+     * Un download partito dalla pagina: byte su disco, poi nella cartella
+     * visibile.
+     *
+     * `blob:` non arriva qui (non e' un download, e' memoria della pagina):
+     * per quelli c'e' [blobBase64].
+     */
+    private fun capturePageDownload(url: String, disposition: String?, mime: String?) {
+        Thread {
+            val tmp = File(appContext.cacheDir, "kira-download-${System.nanoTime()}")
+            try {
+                java.net.URL(url).openStream().use { input ->
+                    tmp.outputStream().use { out -> input.copyTo(out) }
+                }
+                val name = downloadName(disposition, url, mime)
+                val saved = KiraFilesBridge(appContext).export(tmp.absolutePath, name)
+                Log.i(TAG, "Page download: $saved")
+            } catch (e: Exception) {
+                Log.w(TAG, "Page download failed: ${e.javaClass.simpleName}", e)
+            } finally {
+                tmp.delete()
+            }
+        }.start()
+    }
+
+    /** Un nome leggibile per il file: dalla disposizione, o dall'URL. */
+    private fun downloadName(disposition: String?, url: String, mime: String?): String {
+        val fromHeader = Regex("""filename\*?=(?:UTF-8'')?"?([^";]+)"?""")
+            .find(disposition ?: "")?.groupValues?.getOrNull(1)
+        val raw = fromHeader
+            ?: Uri.parse(url).lastPathSegment
+            ?: "kira-download-${System.currentTimeMillis()}"
+        val clean = raw.substringAfterLast('/').substringBefore('?').trim()
+        val guessed = when {
+            mime?.startsWith("image/") == true -> "." + mime.substringAfter("image/").substringBefore(';')
+            mime == "application/pdf" -> ".pdf"
+            else -> ""
+        }
+        return if (clean.contains('.') || guessed.isEmpty()) clean.ifEmpty { "kira-download" }
+        else clean + guessed
+    }
+
+    /**
+     * I byte di un `blob:` **della pagina**, in base64.
+     *
+     * Un `blob:` non e' un file su un server: esiste solo dentro la pagina che
+     * l'ha creato (Gemini tiene cosi' l'immagine generata), e scaricarlo da
+     * fuori fallisce per progetto. Si legge dentro la pagina e si porta fuori
+     * come byte: e' l'unico modo perche' quell'immagine arrivi sul telefono.
+     */
+    fun blobBase64(url: String, timeoutSeconds: Long = DEFAULT_TIMEOUT_SECONDS): String {
+        val js = """(async () => {
+          try {
+            const r = await fetch(${quote(url)});
+            const b = await r.blob();
+            const buf = new Uint8Array(await b.arrayBuffer());
+            let s = '';
+            for (let i = 0; i < buf.length; i += 0x8000) {
+              s += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000));
+            }
+            return JSON.stringify({mime: b.type || '', size: buf.length, data: btoa(s)});
+          } catch (e) {
+            return JSON.stringify({error: String(e)});
+          }
+        })()"""
+        return unquote(evaluate(js, timeoutSeconds))
+    }
+
+    /**
+     * Copia **dagli appunti del telefono** il codice che sta nella pagina.
+     *
+     * Il pulsante «copia» di AI Studio chiama `navigator.clipboard` dentro la
+     * pagina, e in una WebView che non ha il fuoco quella chiamata fallisce
+     * anche con i permessi concessi (08/12/2026). Qui non si preme niente: si
+     * legge il testo del blocco di codice dalla pagina e lo si mette negli
+     * appunti di Android dal lato Kotlin, che il fuoco non lo chiede.
+     *
+     * Il testo si prende dal blocco piu' grande — `pre` o `code` — perche' e'
+     * quello che l'utente sta guardando; la risposta dice quanti caratteri sono
+     * e le prime righe, cosi' il modello puo' dire cosa ha copiato senza
+     * incollarlo nel suo contesto.
+     */
+    fun copyCodeFromPage(timeoutSeconds: Long = DEFAULT_TIMEOUT_SECONDS): String {
+        val js = """(() => {
+          const nodes = Array.from(document.querySelectorAll('pre, code, [class*="code"]'));
+          let best = '';
+          for (const n of nodes) {
+            const t = (n.innerText || n.textContent || '').trim();
+            if (t.length > best.length) best = t;
+          }
+          if (!best) return JSON.stringify({error: 'no code block on this page'});
+          return JSON.stringify({chars: best.length, text: best});
+        })()"""
+        val raw = unquote(evaluate(js, timeoutSeconds))
+        val parsed = try {
+            org.json.JSONObject(raw)
+        } catch (e: Exception) {
+            return errorJson("could not read the code from the page")
+        }
+        if (parsed.has("error")) return errorJson(parsed.optString("error"))
+        val text = parsed.optString("text")
+        if (text.isEmpty()) return errorJson("the code block on this page is empty")
+        return try {
+            val clip = appContext.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
+                as android.content.ClipboardManager
+            clip.setPrimaryClip(android.content.ClipData.newPlainText("Kira", text))
+            Log.i(TAG, "Copied ${text.length} chars from the page")
+            org.json.JSONObject()
+                .put("ok", true)
+                .put("chars", text.length)
+                .put("preview", text.take(400))
+                .toString()
+        } catch (e: Exception) {
+            errorJson("could not put it on the clipboard: ${e.javaClass.simpleName}")
+        }
+    }
+
+    /** `evaluateJavascript` risponde con un letterale JSON: qui si scioglie. */
+    private fun unquote(raw: String): String = try {
+        val value = org.json.JSONTokener(raw).nextValue()
+        if (value is String) value else raw
+    } catch (e: Exception) {
+        raw
     }
 
     /**
