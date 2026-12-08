@@ -228,7 +228,7 @@ This platform has no shell, subprocess, or CLI tools. The only code-execution to
 {% if has('clipboard_save') %}
 ## Your own clipboard
 
-Yours, not the phone's: it holds many entries across turns and restarts. `clipboard_save`, `clipboard_list`, `clipboard_read`, `clipboard_delete`, `clipboard_export` keep, list, read, drop and write one out as a file. "It is in my clipboard" is true; "paste it" is not.
+Yours, not the phone's: many entries, kept across restarts. `clipboard_save`, `clipboard_list`, `clipboard_read`, `clipboard_delete`, `clipboard_export` keep, list, read, drop and write one out as a file. "It is in my clipboard" is true; "paste it" is not.
 {% endif %}
 
 {% if has('save_image') or has('save_to_phone_folder') %}

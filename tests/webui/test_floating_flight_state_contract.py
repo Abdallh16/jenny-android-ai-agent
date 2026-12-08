@@ -24,7 +24,7 @@ def _code() -> str:
 def test_a_size_change_in_flight_is_remembered() -> None:
     body = function_body(_code(), "applyMascotSize")
     guard = body[: body.index("return") + len("return")]
-    assert "flight != null" in guard
+    assert "dragging" in guard, "la taglia si ricorda mentre la porta il dito"
     assert "sizePendingAfterFlight = true" in guard, "in volo la taglia va segnata in sospeso"
     assert "sizePendingAfterFlight = false" in body[len(guard):]
 

@@ -2770,23 +2770,6 @@ object FloatingOverlayController {
     }
 
     /**
-     * La presa: da qui in poi disegna il volo.
-     *
-     * **Alla presa nessuna finestra cambia taglia.** L'arena c'è già: la
-     * maniglia è cresciuta a schermo intero al `DOWN`, col dito ancora fermo
-     * ([bindTouch], [openArena]). Ridimensionare una finestra sotto il dito a
-     * gesto avviato è ciò che il 17/09 lo annullava — `ACTION_CANCEL` cinque
-     * millisecondi dopo la presa, e la mascotte che cadeva da ferma — ed è per
-     * questo che qui non succede.
-     *
-     * Il volo si disegna **nel palco**, che è già a schermo intero: l'arte del
-     * volo ([flightArt]) si sposta per traslazione, un fotogramma alla volta,
-     * mentre la finestra di lei si nasconde. Per questo l'oscillazione non
-     * viene mai ritagliata, a qualunque inclinazione — non per il margine
-     * trasparente dello sprite, che è poco: il personaggio ne riempie circa il
-     * 73%, misurato sul telefono.
-     */
-    /**
      * Porta la sua finestra dove dice il dito, **dentro lo schermo**.
      *
      * Lo schermo intero e' il campo: si muove su tutti e due gli assi, e i
@@ -2881,6 +2864,23 @@ object FloatingOverlayController {
         anim.start()
     }
 
+    /*
+     * La presa: da qui in poi disegna il volo.
+     *
+     * **Alla presa nessuna finestra cambia taglia.** L'arena c'è già: la
+     * maniglia è cresciuta a schermo intero al `DOWN`, col dito ancora fermo
+     * ([bindTouch], [openArena]). Ridimensionare una finestra sotto il dito a
+     * gesto avviato è ciò che il 17/09 lo annullava — `ACTION_CANCEL` cinque
+     * millisecondi dopo la presa, e la mascotte che cadeva da ferma — ed è per
+     * questo che qui non succede.
+     *
+     * Il volo si disegna **nel palco**, che è già a schermo intero: l'arte del
+     * volo ([flightArt]) si sposta per traslazione, un fotogramma alla volta,
+     * mentre la finestra di lei si nasconde. Per questo l'oscillazione non
+     * viene mai ritagliata, a qualunque inclinazione — non per il margine
+     * trasparente dello sprite, che è poco: il personaggio ne riempie circa il
+     * 73%, misurato sul telefono.
+     */
     private fun startFlight(ctx: Context) {
         val mascot = column ?: return
         val art = flightArt ?: return
