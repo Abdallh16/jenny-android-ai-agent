@@ -430,6 +430,10 @@ class JennyBrowserBridge(context: Context, slot: Int, private val persistent: Bo
     // quello non e' una preferenza sull'ambito, e' il confine della rete di casa.
     private val openInFlight = AtomicBoolean(false)
 
+    /** La connessione CDP, aperta alla prima richiesta (v. ``cdpReady``). */
+    @Volatile
+    private var cdp: BrowserCdp? = null
+
     // R.raw.browser_agent e non getIdentifier("browser_agent"): la build di
     // release offusca i nomi delle risorse (nell'APK il file diventa `res/XX.js`),
     // quindi cercarlo per nome a runtime funziona in debug e fallisce dove conta.
@@ -1052,6 +1056,58 @@ class JennyBrowserBridge(context: Context, slot: Int, private val persistent: Bo
             Thread.sleep(120L)
         }
         return errorJson("the page did not finish reading within ${timeoutSeconds}s")
+    }
+
+    // ------------------------------------------------------------ CDP
+
+    /**
+     * Il protocollo DevTools, se questa WebView lo espone.
+     *
+     * Torna "" quando la strada c'e', altrimenti la ragione concreta. Chi
+     * chiama non ritenta: se non c'e', si resta sul motore JS di sempre e
+     * l'utente non vede differenza.
+     */
+    fun cdpReady(): String {
+        val existing = cdp
+        if (existing != null && existing.isAlive()) return ""
+        val fresh = BrowserCdp()
+        val why = fresh.connect()
+        if (why.isNotEmpty()) {
+            fresh.close()
+            return why
+        }
+        cdp = fresh
+        return ""
+    }
+
+    /** Una chiamata CDP sola. Torna il `result` in JSON, o `{"error": …}`. */
+    fun cdpCall(method: String, paramsJson: String, timeoutSeconds: Long = 20L): String {
+        val why = cdpReady()
+        if (why.isNotEmpty()) return BrowserCdp.errorJson(why)
+        val conn = cdp ?: return BrowserCdp.errorJson("no devtools connection")
+        return conn.call(method, paramsJson, timeoutSeconds * 1000)
+    }
+
+    /**
+     * Piu' comandi CDP in **un solo giro**.
+     *
+     * E' la ragione per cui questa strada e' veloce: dove sta l'elemento, cosa
+     * c'e' sopra e il tocco sono tre comandi e un solo viaggio.
+     */
+    fun cdpBatch(callsJson: String, timeoutSeconds: Long = 20L): String {
+        val why = cdpReady()
+        if (why.isNotEmpty()) return BrowserCdp.errorJson(why)
+        val conn = cdp ?: return BrowserCdp.errorJson("no devtools connection")
+        return conn.batch(callsJson, timeoutSeconds * 1000)
+    }
+
+    /** L'indirizzo che i devtools dicono di avere davanti, o "". */
+    fun cdpUrl(): String = cdp?.pageUrl ?: ""
+
+    /** Chiude la connessione: una pagina nuova ne apre un'altra. */
+    fun cdpClose() {
+        cdp?.close()
+        cdp = null
     }
 
     /**
