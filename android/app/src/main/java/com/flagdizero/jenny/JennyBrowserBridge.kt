@@ -1030,8 +1030,13 @@ class JennyBrowserBridge(context: Context, slot: Int, private val persistent: Bo
         null
     }
 
-    private fun differs(marks: JSONObject?, state: JSONObject): Boolean {
+    private fun differs(marks: JSONObject?, stateJson: String): Boolean {
         if (marks == null) return true
+        val state = try {
+            JSONTokener(stateJson).nextValue() as? JSONObject
+        } catch (e: Exception) {
+            null
+        } ?: return false
         if (state.has("error")) return false
         return marks.opt("muts") != state.opt("muts") ||
             marks.optString("url") != state.optString("url") ||
