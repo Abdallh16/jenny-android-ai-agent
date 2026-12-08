@@ -1040,6 +1040,86 @@ class JennyBrowserBridge(context: Context, slot: Int, private val persistent: Bo
     }
 
     /**
+     * L'immagine che si vede nella pagina, **senza premere niente**.
+     *
+     * Il pulsante «scarica» di Gemini sta sotto un velo: un dito non lo prende,
+     * e una WebView non e' un dito (detto l'08/12/2026). Qui non si preme
+     * niente: si guarda la pagina, si prende l'immagine piu' grande che c'e'
+     * (`img` o `canvas`) e se ne leggono i byte **da dentro la pagina**. Le
+     * tre strade, nell'ordine:
+     *
+     * 1. `canvas` — `toDataURL`: e' cosi' che molte pagine generano l'immagine;
+     * 2. `img` con `data:` — i byte sono gia' nella stringa;
+     * 3. `img` con `blob:` o un indirizzo — `fetch` dentro la pagina;
+     * 4. se `fetch` non passa (CORS), l'immagine si ridisegna in un canvas e si
+     *    esporta: e' la stessa cosa che fa il tasto destro di un browser.
+     *
+     * Torna JSON con `mime`, `data` (base64), `w`, `h` e `kind`.
+     */
+    fun grabPageImage(timeoutSeconds: Long = DEFAULT_TIMEOUT_SECONDS): String {
+        val js = """(async () => {
+          const cands = [];
+          for (const img of Array.from(document.querySelectorAll('img'))) {
+            const w = img.naturalWidth || img.width || 0;
+            const h = img.naturalHeight || img.height || 0;
+            if (w >= 96 && h >= 96) cands.push({kind: 'img', el: img, w: w, h: h});
+          }
+          for (const cv of Array.from(document.querySelectorAll('canvas'))) {
+            if (cv.width >= 96 && cv.height >= 96) cands.push({kind: 'canvas', el: cv, w: cv.width, h: cv.height});
+          }
+          if (!cands.length) return JSON.stringify({error: 'no image or canvas on this page'});
+          cands.sort((a, b) => (b.w * b.h) - (a.w * a.h));
+          const best = cands[0];
+          const out = {w: best.w, h: best.h, kind: best.kind};
+          const b64 = (bytes) => {
+            let s = '';
+            for (let i = 0; i < bytes.length; i += 0x8000) {
+              s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+            }
+            return btoa(s);
+          };
+          const fromCanvas = () => {
+            const cv = document.createElement('canvas');
+            cv.width = best.w;
+            cv.height = best.h;
+            cv.getContext('2d').drawImage(best.el, 0, 0, best.w, best.h);
+            return cv.toDataURL('image/png');
+          };
+          try {
+            if (best.kind === 'canvas') {
+              const url = best.el.toDataURL('image/png');
+              out.mime = 'image/png';
+              out.data = url.split(',')[1];
+              return JSON.stringify(out);
+            }
+            const src = best.el.currentSrc || best.el.src || '';
+            if (src.indexOf('data:') === 0) {
+              out.mime = src.slice(5, src.indexOf(';'));
+              out.data = src.split(',')[1];
+              return JSON.stringify(out);
+            }
+            if (src) {
+              try {
+                const r = await fetch(src);
+                const b = await r.blob();
+                const buf = new Uint8Array(await b.arrayBuffer());
+                out.mime = b.type || 'image/png';
+                out.data = b64(buf);
+                return JSON.stringify(out);
+              } catch (e) { /* CORS: si prova a ridisegnarla */ }
+            }
+            const url = fromCanvas();
+            out.mime = 'image/png';
+            out.data = url.split(',')[1];
+            return JSON.stringify(out);
+          } catch (e) {
+            return JSON.stringify({error: String(e)});
+          }
+        })()"""
+        return unquote(evaluate(js, timeoutSeconds))
+    }
+
+    /**
      * Copia **dagli appunti del telefono** il codice che sta nella pagina.
      *
      * Il pulsante «copia» di AI Studio chiama `navigator.clipboard` dentro la

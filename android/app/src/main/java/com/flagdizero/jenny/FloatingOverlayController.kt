@@ -329,6 +329,8 @@ object FloatingOverlayController {
 
     /** Oltre questo spostamento il gesto è un trascinamento e non un tap. */
     private const val DRAG_SLOP_DP = 8
+    /** La caduta al bordo: abbastanza da vedersi, corta da non far aspettare. */
+    private const val DROP_MS = 420L
 
     /** Quanto si aspetta la risposta prima di dire che non arriva. Era uguale
      *  al `REPLY_TIMEOUT_MS` della minichat della WebUI (tolta il 05/10/2026,
@@ -573,6 +575,18 @@ object FloatingOverlayController {
     private var flightFrames = 0
     private var flightStageDrawn = false
     private var flightMascotHidden = false
+
+    /** Il dito la sta portando: **la sua finestra segue**, non l'arte del palco.
+     *
+     * Fino a kira11 il volo si disegnava nel palco mentre la finestra di lei si
+     * nascondeva: due finestre da tenere d'accordo, e sul telefono il risultato
+     * era «sparisce, o finisce fuori dallo schermo» (08/12/2026, kira12). Adesso
+     * si sposta la finestra che la disegna: quello che si vede e' sempre lei, e
+     * non esiste un fotogramma in cui non c'e'. */
+    private var dragging = false
+    private var dragGrabDx = 0f
+    private var dragGrabDy = 0f
+    private var dropAnimator: ValueAnimator? = null
     private var mascotBody: ImageView? = null
     private var mascotFace: ImageView? = null
     private var scrim: View? = null
@@ -981,7 +995,7 @@ object FloatingOverlayController {
      * maniglia, che si misura su quella nuova, non combaciava più con lei.
      */
     private fun applyMascotSize(ctx: Context) {
-        if (flight != null) {
+        if (dragging) {
             sizePendingAfterFlight = true
             return
         }
@@ -1099,6 +1113,9 @@ object FloatingOverlayController {
         // che guarda `flight != null`, e la spegnerebbe appena riaccesa.
         flight?.cancel()
         flight = null
+        dropAnimator?.cancel()
+        dropAnimator = null
+        dragging = false
         sizePendingAfterFlight = false  // il montaggio dopo nasce già alla taglia giusta
         // Gli animator prima delle viste. Il respiro è `INFINITE` e resta
         // registrato presso l'AnimationHandler del main anche con la vista
@@ -1717,7 +1734,7 @@ object FloatingOverlayController {
                     // layout che questo stesso passaggio sta per fare.
                     chatBottomInsetPx = bottom
                     inputRow?.post {
-                        if (expanded && flight == null) {
+                        if (expanded && !dragging) {
                             slideTo(ctx, parkX(ctx, out = true), parkTop(ctx))
                         }
                     }
@@ -2614,7 +2631,7 @@ object FloatingOverlayController {
         view.setOnTouchListener { _, event ->
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
-                    if (flight?.isFlying == true) return@setOnTouchListener true
+                    if (dragging) return@setOnTouchListener true
                     downRawX = event.rawX
                     downRawY = event.rawY
                     grabbed = false
@@ -2641,27 +2658,34 @@ object FloatingOverlayController {
                         val dx = event.rawX - downRawX
                         val dy = event.rawY - downRawY
                         if (abs(dx) <= slop && abs(dy) <= slop) return@setOnTouchListener true
-                        // **Su e giù lungo il bordo**, non un volo: a chat
-                        // chiusa un gesto piu' verticale che orizzontale la
-                        // fa scorrere sul bordo dov'è. E' il gesto che si
-                        // ricorda dal 1.8.4, ed e' l'unico modo di spostarla
-                        // senza cambiarle lato.
-                        if (!expanded && abs(dy) > abs(dx)) {
-                            sliding = true
-                            main.removeCallbacks(holdRunnable)
-                            lastRawY = event.rawY
-                            return@setOnTouchListener true
-                        }
+                        // **Ogni gesto e' una presa.** Prima un gesto piu'
+                        // verticale che orizzontale la faceva scorrere *sul
+                        // bordo*: la x restava dov'era, quindi da meta' schermo
+                        // uno strappo in giu' la riportava di scatto al lato
+                        // (08/12/2026). Adesso lo schermo e' tutto suo: il dito
+                        // la porta dove vuole, e il bordo lo sceglie la caduta.
                         grabbed = true
+                        dragging = true
                         downFingerX = event.rawX
                         downFingerY = event.rawY
-                        startFlight(ctx)
+                        // **Il dito la porta, e basta**: la finestra segue ogni
+                        // evento, senza molla e senza scatti. Lo scarto fra dito e
+                        // finestra si misura una volta qui, cosi' lei non salta
+                        // sotto il dito alla presa.
+                        dragGrabDx = event.rawX - gripX
+                        dragGrabDy = event.rawY - gripY
+                        stopBreathing()
+                        main.removeCallbacks(holdRunnable)
                     }
                     if (sliding) {
                         slideAlongEdge(ctx, (event.rawY - lastRawY).toInt())
                         lastRawY = event.rawY
                     } else {
-                        flight?.moveTo(event.rawX, event.rawY)
+                        moveMascot(
+                            ctx,
+                            (event.rawX - dragGrabDx).toInt(),
+                            (event.rawY - dragGrabDy).toInt(),
+                        )
                     }
                     true
                 }
@@ -2672,10 +2696,7 @@ object FloatingOverlayController {
                         prefs(ctx).edit().putInt(PREF_Y, yOffset).apply()
                         sliding = false
                     } else if (grabbed) {
-                        dropX = event.rawX
-                        landOnNearestEdge(ctx)
-                        tracker?.computeCurrentVelocity(1000)
-                        flight?.release(tracker?.xVelocity ?: 0f, tracker?.yVelocity ?: 0f)
+                        dropToNearestEdge(ctx)
                     } else {
                         // Un tap a finestra aperta la richiude: è il gesto
                         // inverso di quello che l'ha aperta.
@@ -2691,9 +2712,11 @@ object FloatingOverlayController {
                         prefs(ctx).edit().putInt(PREF_Y, yOffset).apply()
                         sliding = false
                     } else if (grabbed) {
-                        dropX = event.rawX
-                        landOnNearestEdge(ctx)
-                        flight?.release(0f, 0f)
+                        // **Non si usa `event.rawX` qui**: su questa ROM un
+                        // `CANCEL` arriva con coordinate a zero, ed era quello a
+                        // decidere «sinistra» a ogni presa (08/12/2026). Il posto
+                        // e' quello dove sta lei, che si e' gia' mosso col dito.
+                        dropToNearestEdge(ctx)
                     } else if (!expanded) {
                         // Il sistema si è preso il gesto (un bordo, una
                         // notifica). L'arena era già aperta dal `DOWN` e a
@@ -2741,7 +2764,7 @@ object FloatingOverlayController {
      * l'arena serve fino all'atterraggio.
      */
     private fun restGrip(ctx: Context) {
-        if (flight != null) return
+        if (dragging) return
         setGrip(ctx, arena = false)
     }
 
@@ -2762,6 +2785,101 @@ object FloatingOverlayController {
      * trasparente dello sprite, che è poco: il personaggio ne riempie circa il
      * 73%, misurato sul telefono.
      */
+    /**
+     * Porta la sua finestra dove dice il dito, **dentro lo schermo**.
+     *
+     * Lo schermo intero e' il campo: si muove su tutti e due gli assi, e i
+     * bordi sono il limite — non un parcheggio. Ogni coordinata e' chiusa qui,
+     * quindi non esiste un evento che possa metterla fuori: «non deve mai
+     * uscire dallo schermo» (08/12/2026).
+     */
+    private fun moveMascot(ctx: Context, left: Int, top: Int) {
+        val size = mascotSize(ctx)
+        val width = screenWidth(ctx)
+        val height = screenHeight(ctx)
+        val minTop = statusInset(ctx)
+        val x = left.coerceIn(0, max(0, width - size))
+        val y = top.coerceIn(minTop, max(minTop, height - size))
+        gripX = x
+        gripY = y
+        moveMascotWindow(x, y)
+    }
+
+    /** Solo la finestra di lei: la maniglia, in presa, e' grande e resta ferma. */
+    private fun moveMascotWindow(left: Int, top: Int) {
+        val wm = windowManager ?: return
+        val lp = mascotWinParams ?: return
+        if (lp.x == left && lp.y == top) return
+        lp.x = left
+        lp.y = top
+        mascotWin?.let {
+            try {
+                wm.updateViewLayout(it, lp)
+            } catch (e: Exception) {
+                Log.i(TAG, "Could not move her: ${e.javaClass.simpleName}")
+            }
+        }
+    }
+
+    /**
+     * Lasciata andare: cade e **corre al bordo piu' vicino**, e si vede.
+     *
+     * Il lato lo decide il posto dove si trova lei — non il dito, non
+     * l'impostazione di prima, non sempre la sinistra: «when she lands somewhere
+     * she should look at the nearest edge to her and run to it» (08/12/2026).
+     * La caduta e' un'animazione di posizione della sua finestra: prima scende
+     * al pavimento, poi percorre la strada fino al bordo. Niente teletrasporto,
+     * e in nessun fotogramma e' fuori dallo schermo ([moveMascot] chiude ogni
+     * coordinata).
+     */
+    private fun dropToNearestEdge(ctx: Context) {
+        val size = mascotSize(ctx)
+        val center = gripX + size / 2f
+        val landedLeft = center < screenWidth(ctx) / 2f
+        mascotOnLeft = landedLeft
+        // Il pavimento e' quello di sempre: una caduta non lascia uno scorrimento
+        // verticale da smaltire al prossimo tocco.
+        yOffset = 0
+        prefs(ctx).edit()
+            .putString(PREF_SIDE, if (landedLeft) "left" else "right")
+            .putInt(PREF_Y, 0)
+            .apply()
+        val fromX = gripX.toFloat()
+        val fromY = gripY.toFloat()
+        val toX = parkX(ctx).toFloat()
+        val toY = parkTop(ctx).toFloat()
+        dropAnimator?.cancel()
+        val anim = ValueAnimator.ofFloat(0f, 1f)
+        anim.duration = DROP_MS
+        anim.interpolator = android.view.animation.AccelerateDecelerateInterpolator()
+        anim.addUpdateListener { running ->
+            val t = running.animatedValue as Float
+            // Prima la caduta (i primi tre quinti), poi la corsa al bordo: due
+            // movimenti che si leggono, invece di una diagonale sola.
+            val fall = min(1f, t / 0.6f)
+            val run = ((t - 0.45f) / 0.55f).coerceIn(0f, 1f)
+            val easedFall = fall * fall
+            moveMascot(
+                ctx,
+                (fromX + (toX - fromX) * run).toInt(),
+                (fromY + (toY - fromY) * easedFall).toInt(),
+            )
+        }
+        anim.addListener(object : android.animation.AnimatorListenerAdapter() {
+            override fun onAnimationEnd(animation: android.animation.Animator) {
+                dropAnimator = null
+                dragging = false
+                placeColumn(ctx, parkX(ctx), parkTop(ctx))
+                setGrip(ctx, arena = false)
+                syncFace()
+                startBreathing()
+                Log.i(TAG, "Mascot landed on the ${if (landedLeft) "left" else "right"} edge")
+            }
+        })
+        dropAnimator = anim
+        anim.start()
+    }
+
     private fun startFlight(ctx: Context) {
         val mascot = column ?: return
         val art = flightArt ?: return
@@ -3142,7 +3260,7 @@ object FloatingOverlayController {
         clearTransforms(ctx)
         gripX = left
         gripY = max(top, 0)
-        if (flight == null) moveGrip(gripX, gripY)
+        if (!dragging) moveGrip(gripX, gripY)
     }
 
     /**
@@ -3233,7 +3351,7 @@ object FloatingOverlayController {
      */
     private fun startBreathing() {
         val mascot = column ?: return
-        if (sliding || flight != null || !expanded) return
+        if (sliding || dragging || !expanded) return
         stopBreathing()
         if (!ValueAnimator.areAnimatorsEnabled()) return
         mascot.pivotX = mascot.width / 2f
@@ -3415,7 +3533,7 @@ object FloatingOverlayController {
      * stesso conto.
      */
     private fun followPill(ctx: Context) {
-        if (!expanded || flight != null) return
+        if (!expanded || dragging) return
         // Prima il tetto della lista: se la finestra si è ristretta, è lui che
         // rimette la pillola dentro (v. [syncListCap]), e solo dopo la pillola
         // sta dove lei deve andare.

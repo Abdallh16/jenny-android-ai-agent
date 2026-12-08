@@ -74,19 +74,19 @@ jobs:
           "$BT/apksigner" verify --verbose --print-certs "$APK"
           "$BT/aapt2" dump badging "$APK" | grep -E "package:|sdkVersion|native-code|application-label:"
           unzip -l "$APK" | grep -oE "lib/[a-z0-9_-]+/" | sort | uniq -c
-          cp "$APK" kira-2.1.0-kira11-armv7.apk
-          sha256sum kira-2.1.0-kira11-armv7.apk | tee kira.sha256
+          cp "$APK" kira-2.1.0-kira12-armv7.apk
+          sha256sum kira-2.1.0-kira12-armv7.apk | tee kira.sha256
       - uses: actions/upload-artifact@v4
         with:
           name: kira-armv7
           path: |
-            kira-2.1.0-kira11-armv7.apk
+            kira-2.1.0-kira12-armv7.apk
             kira.sha256
       - name: Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release delete v2.1.0-kira11 --yes --cleanup-tag 2>/dev/null || true
-          gh release create v2.1.0-kira11 kira-2.1.0-kira11-armv7.apk kira.sha256 --target "$GITHUB_SHA" \
-            --title "Kira 2.1.0-kira11 (armeabi-v7a)" \
-            --notes "Kira: a modified build of Jenny v2.1.0 (AGPL-3.0) with extra tools. Kira's own in-app browser (browser_*), Chrome tools (chrome_*), MCP with OAuth, browser watch and copy, a visible Download/Kira folder, Arabic interface with RTL, and a sleep-when-idle background lifecycle. This build (kira11) fixes the three defects found on the phone after kira10. The mascot's flight: the parked window was hidden on the first frame the full-screen stage drew, which could land before the flight art was on screen, so she fell and vanished and reappeared parked; she is now hidden only once the stage has drawn and the flight has delivered a frame, if the art cannot draw she stays parked and visible, a missing sprite no longer blanks the art mid-air, and the sprite decoder has a floor so a small mascot size cannot decode a one-pixel bitmap. The mascot's reactions: a turn whose closing frame was lost left her inside a turn for ever, and every mood frame was rejected after that; a turn now closes itself after five minutes without a frame, so reactions play again. The notification: 'working' is now its own answer, separate from the conservative keep-the-process-up one, and it turns off after ten minutes without a single runtime event or frame to the app, instead of following a session lock that a dead turn left held. Package com.abdallah.pocketagent with the same signing key as Pocket Agent, so it updates over it and keeps its data. See MODIFICATIONS.md. Not affiliated with flagDiZero."
+          gh release delete v2.1.0-kira12 --yes --cleanup-tag 2>/dev/null || true
+          gh release create v2.1.0-kira12 kira-2.1.0-kira12-armv7.apk kira.sha256 --target "$GITHUB_SHA" \
+            --title "Kira 2.1.0-kira12 (armeabi-v7a)" \
+            --notes "Kira: a modified build of Jenny v2.1.0 (AGPL-3.0) with extra tools. Kira's own in-app browser (browser_*), Chrome tools (chrome_*), MCP with OAuth, browser watch and copy, a visible Download/Kira folder, Arabic interface with RTL, and a sleep-when-idle background lifecycle. This build (kira12) fixes the two defects reported from the phone after kira11. The mascot: the flight no longer hands her over to the full-screen stage while her own window goes dark, which is why she could vanish mid-air or end up off the screen; the window that draws her is the window that moves, every coordinate is clamped to the screen, a drag follows the finger on both axes without snapping to a side, and on release she falls and runs to the nearest edge, chosen from where she actually is instead of always the left. Pictures from a page: the biggest image or canvas is read straight out of the page, with no button pressed, and saved to Pictures/Kira, so a download button under an overlay, or a picture that has no address at all, no longer blocks her. Google AI Studio keeps working inside Kira's browser, which the phone confirmed: the browser sends the device's real Chrome user agent. Package com.abdallah.pocketagent with the same signing key as Pocket Agent, so it updates over it and keeps its data. See MODIFICATIONS.md. Not affiliated with flagDiZero."

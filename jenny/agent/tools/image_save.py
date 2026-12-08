@@ -31,7 +31,7 @@ from typing import Any
 
 from jenny.agent.tools.base import Tool, tool_parameters
 from jenny.agent.tools.result import is_error_text
-from jenny.agent.tools.schema import StringSchema, tool_parameters_schema
+from jenny.agent.tools.schema import BooleanSchema, StringSchema, tool_parameters_schema
 from jenny.security.workspace_access import READONLY_TOOL_REFUSAL, current_turn_is_readonly
 
 
@@ -71,6 +71,12 @@ def _readable_name(alt: str, url: str) -> str:
         ref=StringSchema("The number of an image from the list (1, 2, …). Saves that one."),
         filename=StringSchema("Optional name for the saved file, without extension."),
         app=StringSchema("Optional: a Kira App's slug, to save it in that app's photos."),
+        page=BooleanSchema(description=(
+            "Take the biggest picture straight out of the open page instead of fetching an "
+            "address: an <img> or a <canvas>, read from inside the page. Use it when the "
+            "page's own download button cannot be pressed (it sits under an overlay), or when "
+            "the picture is drawn by the page and has no address at all."
+        )),
     )
 )
 class SaveImageTool(Tool):
@@ -85,7 +91,9 @@ class SaveImageTool(Tool):
         "gallery folder — the copy is best effort, so the file you have is the one in downloads/. "
         "No arguments lists the page's images (number, real size, alt, largest variant); then "
         "call it again with `ref`. Already have the image's own address? Pass `url`. A web page "
-        "is refused: HTML back means the address was the page."
+        "is refused: HTML back means the address was the page. If the page's download button "
+        "cannot be pressed, or the picture has no address at all, pass `page=true`: the biggest "
+        "image or canvas is read straight out of the page, with no clicking."
     )
 
     def __init__(self, workspace: str | Path, android_context: Any = None,
@@ -112,6 +120,21 @@ class SaveImageTool(Tool):
 
     async def _save_page_blob(self, address: str, name: str) -> str:
         """I byte di un `blob:` della pagina aperta, salvati come un'immagine."""
+        return await self._save_from_page("blobBase64", (address,), name, source=address)
+
+    async def _save_page_image(self, name: str) -> str:
+        """L'immagine piu' grande della pagina, letta **da dentro** la pagina.
+
+        E' la strada che non ha bisogno del pulsante «scarica»: il pulsante di
+        Gemini sta sotto un velo, e un velo si tocca solo con un dito che non
+        c'e'. Si guarda la pagina, si prende l'immagine piu' grande (`img` o
+        `canvas`) e se ne leggono i byte li' dentro (v. ``grabPageImage``).
+        """
+        return await self._save_from_page("grabPageImage", (), name, source="the open page")
+
+    async def _save_from_page(self, method: str, extra: tuple[Any, ...], name: str,
+                              source: str = "") -> str:
+        """I byte di qualcosa che vive nella pagina aperta, salvati come immagine."""
         from jenny.agent.tools.browser import _call, _state
 
         if self._android is None or _state(self._owner).instance is None:
@@ -123,7 +146,7 @@ class SaveImageTool(Tool):
         timeout = int(getattr(browser_cfg, "timeout", 30) or 30)
         try:
             out = await _call(
-                self._android, "blobBase64", address, timeout,
+                self._android, method, *extra, timeout,
                 timeout=timeout,
                 idle_s=int(getattr(browser_cfg, "idle_close_s", 0) or 0),
                 owner=self._owner,
@@ -150,7 +173,7 @@ class SaveImageTool(Tool):
 
         if not Path(name).suffix:
             name = name + _ext_for(str(out.get("mime") or ""), data)
-        return await DownloadFileTool(workspace=self._workspace).save_bytes(name, data, address)
+        return await DownloadFileTool(workspace=self._workspace).save_bytes(name, data, source)
 
     async def _page_images(self) -> dict[str, Any] | str:
         """Le immagini della pagina aperta, o la frase che dice perche' no."""
@@ -193,20 +216,23 @@ class SaveImageTool(Tool):
         return out
 
     async def execute(self, url: str = "", ref: str = "", filename: str = "",
-                      app: str = "", **kwargs: Any) -> str:
+                      app: str = "", page: bool = False, **kwargs: Any) -> str:
         if current_turn_is_readonly():
             return READONLY_TOOL_REFUSAL
         address = str(url or "").strip(" \t\r\n`\"'")
-        page = ""
+        page_url = ""
+        if not address and page:
+            wanted = str(filename or "").strip() or "page-image"
+            return await self._save_page_image(wanted)
 
         if not address:
             listing = await self._page_images()
             if isinstance(listing, str):
                 return listing
             items = listing.get("images") or []
-            page = str(listing.get("url") or "")
+            page_url = str(listing.get("url") or "")
             if not str(ref or "").strip():
-                return self._render(items, page)
+                return self._render(items, page_url)
             try:
                 number = int(str(ref).strip())
             except ValueError:
@@ -236,7 +262,7 @@ class SaveImageTool(Tool):
             # vera la dicono i byte.
             name = str(Path(name).with_suffix(""))
         out = await DownloadFileTool(workspace=self._workspace).execute(
-            url=address, filename=name, app=str(app or "").strip() or None, referer=page,
+            url=address, filename=name, app=str(app or "").strip() or None, referer=page_url,
         )
         if is_error_text(out):
             return out
@@ -253,7 +279,8 @@ class SaveImageTool(Tool):
             return (
                 "No images on this page that a person would see. If you expected one, the page "
                 "may still be loading, or the picture is drawn by the page (a canvas) and has no "
-                "address to fetch."
+                "address to fetch: call `save_image(page=true)` and it is read straight out of "
+                "the page."
             )
         lines = [f"{len(items)} image(s) on {page or 'the open page'}:"]
         for item in items:

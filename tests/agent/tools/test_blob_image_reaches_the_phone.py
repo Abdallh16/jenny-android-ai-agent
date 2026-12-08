@@ -67,3 +67,27 @@ def test_an_empty_blob_is_refused(tmp_path: Path, monkeypatch: pytest.MonkeyPatc
     out = __import__("asyncio").run(_tool(tmp_path)._save_page_blob("blob:https://x/1", "gemini"))
     assert out.startswith("Error:")
     assert not list((tmp_path / "downloads").glob("gemini*")) if (tmp_path / "downloads").exists() else True
+
+
+def test_a_picture_behind_an_overlay_is_read_out_of_the_page(tmp_path: Path, monkeypatch) -> None:
+    """Il pulsante coperto non e' un muro: l'immagine si legge dalla pagina.
+
+    Gemini mette il suo «scarica» sotto un velo: un dito non lo prende, e una
+    WebView non e' un dito (detto l'08/12/2026, kira12). Qui non si preme
+    niente — si prende l'immagine piu' grande della pagina e se ne leggono i
+    byte da dentro (v. `grabPageImage`).
+    """
+    monkeypatch.setattr(browser_mod, "_state", lambda owner: SimpleNamespace(instance=object()))
+
+    async def fake_call(android, method, *args, **kwargs):
+        assert method == "grabPageImage", "l'immagine si legge dalla pagina, non da un indirizzo"
+        return {"mime": "image/png", "w": 1024, "h": 1024, "kind": "canvas",
+                "data": base64.b64encode(PNG).decode()}
+
+    monkeypatch.setattr(browser_mod, "_call", fake_call)
+
+    out = __import__("asyncio").run(_tool(tmp_path).execute(page=True, filename="gemini"))
+    assert "downloads/" in out, out
+    written = list((tmp_path / "downloads").iterdir())
+    assert len(written) == 1
+    assert written[0].read_bytes() == PNG
