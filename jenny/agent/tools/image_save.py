@@ -255,9 +255,9 @@ class SaveImageTool(Tool):
         if not match:
             return saved
         rel = match.group(1)
-        from jenny.agent.tools.download import current_write_root
+        from jenny.agent.tools.download import DownloadFileTool
 
-        path = current_write_root(self._workspace) / rel
+        path = DownloadFileTool(workspace=self._workspace).saved_file(rel)
         try:
             size = path.stat().st_size
         except OSError as exc:

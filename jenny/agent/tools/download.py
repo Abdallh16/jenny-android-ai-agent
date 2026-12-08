@@ -360,6 +360,15 @@ class DownloadFileTool(Tool):
                if mime.startswith("image/") else ".")
         )
 
+    def saved_file(self, rel: str) -> Path:
+        """Il file che :meth:`save_bytes` ha appena scritto, per chi lo controlla.
+
+        Chi salva un'immagine deve poter **vedere** il file: esistere, non essere
+        vuoto, avere l'intestazione giusta. La strada per arrivarci resta una
+        sola — la radice scrivibile si chiede qui, non in ogni tool che salva.
+        """
+        return current_write_root(self._workspace) / rel
+
     def _save_app_media(self, media_dir: Path, app: str, name: str, data: bytes, url: str) -> str:
         """Una foto nelle immagini dell'app: solo immagini, con l'estensione giusta."""
         from jenny.apps.slip_view import MAX_MEDIA_BYTES, MEDIA_MIMES
