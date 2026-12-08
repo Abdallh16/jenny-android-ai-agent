@@ -87,6 +87,28 @@ async def test_another_app_or_two_apps_get_a_new_builder(tmp_path: Path) -> None
     assert not out.startswith("Sent to"), out
 
 
+async def test_a_follow_up_survives_a_restart(tmp_path: Path, monkeypatch) -> None:
+    """La mappa in memoria muore col processo; il record del costruttore no.
+
+    Senza questa strada, il primo ritocco dopo un riavvio lanciava un
+    costruttore nuovo che rileggeva la guida da capo — la stessa regressione del
+    08/10/2026, per una via diversa (08/12/2026).
+    """
+    sm = _manager(tmp_path)
+    _completing_runner(sm)
+    lineage = await _builder_lineage(sm)
+    # Un riavvio: la mappa in memoria e' vuota, i record su disco restano.
+    monkeypatch.setattr(app_tool, "_BUILDERS", {})
+
+    out = await _spawn_tool(sm).execute(
+        task="Nella app `portafoglio` i tasti devono impostare il totale",
+        agent_type="app-builder")
+
+    assert out.startswith("Sent to the app-builder that already worked on `portafoglio`"), out
+    assert lineage in out
+    await _settle(sm)
+
+
 async def test_a_builder_that_failed_is_not_resumed(tmp_path: Path) -> None:
     sm = _manager(tmp_path)
     _failing_runner(sm)

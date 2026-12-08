@@ -26,6 +26,8 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
+from loguru import logger
+
 from jenny.board import model
 
 # Il passo dell'orologio, e quindi l'intervallo minimo di una micro app.
@@ -443,6 +445,44 @@ def _executor() -> ThreadPoolExecutor:
             if _pool is None:
                 _pool = ThreadPoolExecutor(max_workers=2, thread_name_prefix="micro")
     return _pool
+
+
+def retire_executor(reason: str = "") -> None:
+    """Abbandona il pool quando un suo thread non si e' fermato.
+
+    Un thread fermo dentro una chiamata C non si uccide: resta a occupare un
+    worker per sempre. Con due worker, due lettori piantati e non gira piu'
+    nessun lettore — il tabellone smette di aggiornarsi, e niente lo dice:
+    i giri nuovi restano in coda dietro i due morti. Il pool si abbandona
+    (``shutdown(wait=False)``: aspettare sarebbe aspettare per sempre) e il
+    prossimo giro ne crea uno nuovo.
+
+    Non introduce un'attesa che prima non c'era: il thread piantato esiste
+    comunque, e Python lo unisce all'uscita del processo in entrambi i casi.
+    """
+    global _pool
+    with _pool_lock:
+        pool, _pool = _pool, None
+    if pool is None:
+        return
+    try:
+        pool.shutdown(wait=False)
+    except Exception:  # noqa: BLE001 — abbandonare un pool non deve mai far fallire un giro
+        pass
+    if reason:
+        logger.warning("Micro pool retired: {}", reason)
+
+
+def mark_stuck(run_key: str) -> None:
+    """Un lettore piantato: si segna, e il pool che lo tiene si abbandona.
+
+    Sta qui e non in ``apps/reader.py`` perche' sono due cose che devono
+    succedere insieme: segnare senza abbandonare lascia il worker occupato per
+    sempre (il difetto dell'audit, 08/12/2026), abbandonare senza segnare fa
+    ripartire subito il lettore che si e' appena piantato.
+    """
+    _stuck.add(run_key)
+    retire_executor(f"stuck: {run_key}")
 
 
 _namespaces: dict[str, Any] = {}

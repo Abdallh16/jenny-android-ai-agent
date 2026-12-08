@@ -158,6 +158,9 @@ class SpawnTool(Tool, ContextAware):
                      if re.search(rf"(?<![\w-]){re.escape(s)}(?![\w-])", task)]
             slug = named[0] if len(named) == 1 else ""
         lineage = builder_for(session_key, slug) if slug else None
+        if lineage is None:
+            lineage, found = self._builder_from_records(session_key, task, slug)
+            slug = slug or found
         if lineage is None or not self._manager.continuable(lineage):
             return None
         try:
@@ -166,6 +169,60 @@ class SpawnTool(Tool, ContextAware):
             return None
         return (f"Sent to the app-builder that already worked on `{slug}` [{lineage}]: it "
                 f"knows the code and continues from it. {result.text}")
+
+    def _builder_from_records(self, session_key: str, task: str,
+                              slug: str) -> tuple[str | None, str]:
+        """Il costruttore ricordato su disco, quando la mappa in memoria e' vuota.
+
+        ``_BUILDERS`` (``app_tool``) vive nel processo: dopo un riavvio la prima
+        richiesta di ritocco non sapeva che un costruttore aveva gia' lavorato a
+        quell'app, e ne lanciava uno nuovo — la regressione del 08/10/2026, per
+        una strada diversa (08/12/2026). I record degli aiutanti restano su
+        disco con lineage, tipo e il testo del compito.
+
+        Con uno ``slug`` si cerca il compito che lo nomina; senza, si accetta il
+        record il cui compito nomina **una sola** cosa che ricompare anche in
+        questo compito — la stessa regola prudente della mappa in memoria (due
+        app nominate, nessun instradamento). Chi chiama controlla poi
+        ``continuable``: un costruttore finito o troppo lungo non viene ripreso.
+        """
+        import re
+
+        records = getattr(self._manager, "_records", None)
+        if records is None:
+            return None, ""
+        try:
+            stored = records.load(session_key)
+        except Exception:  # noqa: BLE001 — senza record si riparte, come prima
+            return None, ""
+
+        def names(text: str, needle: str) -> bool:
+            return re.search(rf"(?<![\w-]){re.escape(needle)}(?![\w-])", text) is not None
+
+        # Due app nominate in un compito sono una scelta che spetta a chi parla,
+        # non un instradamento da indovinare (stessa regola della mappa in
+        # memoria): qui si rinuncia.
+        if not slug and len(set(re.findall(r"`([^`]{2,40})`", task))) > 1:
+            return None, ""
+
+        for record in reversed(stored):
+            spec = getattr(record, "spec", None)
+            if getattr(spec, "agent_type", "") != "app-builder":
+                continue
+            done = getattr(spec, "task", "") or ""
+            matched = slug
+            if slug:
+                if not names(done, slug):
+                    continue
+            else:
+                same = [name for name in re.findall(r"`([^`]{2,40})`", done) if names(task, name)]
+                if len(same) != 1:
+                    continue
+                matched = same[0]
+            lineage = getattr(record, "lineage_id", "") or ""
+            if lineage:
+                return lineage, matched
+        return None, ""
 
     @property
     def name(self) -> str:

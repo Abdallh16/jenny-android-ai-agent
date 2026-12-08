@@ -288,7 +288,9 @@ async def execute_reader(workspace: Path, app: LoadedApp, *,
             _interrupt_thread(ident[0])
             await asyncio.sleep(1.0)
             if not done[0]:
-                mc._stuck.add(run_key)
+                # Segna e abbandona il pool: un thread fermo in C non si uccide,
+                # e con due worker piantati nessun lettore gira piu' (08/12/2026).
+                mc.mark_stuck(run_key)
                 return mc.RunResult("quarantined", error="run() did not stop", at=stamp)
         return mc.RunResult("error", error=f"run() took longer than {mc.RUN_TIMEOUT_S:.0f} s",
                             at=stamp)
