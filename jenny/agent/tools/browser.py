@@ -42,6 +42,7 @@ from jenny.security.costly_words import (
     SENSITIVE_VERBS,
 )
 from jenny.security.subagent_policy import mark_untrusted
+from jenny.security.workspace_access import current_turn_is_readonly
 
 # Il proprietario della sessione di Jenny. Gli aiutanti usano il loro
 # ``subagent_lineage_id``, stabile anche quando ``subagent_send`` li riprende.
@@ -1192,6 +1193,15 @@ class BrowserOpenTool(_BrowserToolBase):
 
 
 @tool_parameters(tool_parameters_schema())
+@tool_parameters(
+    tool_parameters_schema(
+        name=StringSchema(
+            "Optional: a short title for this snippet. The code is kept in YOUR OWN clipboard "
+            "under this name, so you can read it back or write it out as a file later. "
+            "Without it the name is 'code', or the first free 'code-N'."
+        ),
+    )
+)
 class BrowserCopyCodeTool(_BrowserToolBase):
     """Copia il codice della pagina negli appunti del telefono.
 
@@ -1214,18 +1224,51 @@ class BrowserCopyCodeTool(_BrowserToolBase):
     def read_only(self) -> bool:
         return True
 
-    async def execute(self, **kwargs: Any) -> Any:
+    @classmethod
+    def create(cls, ctx: Any) -> Tool:
+        tool = cls(ctx.android_context, ctx.config.android_web.browser, owner=owner_for(ctx))
+        # Il workspace serve solo per gli appunti suoi: la sessione non lo usa.
+        tool._workspace = getattr(ctx, "workspace", None)
+        return tool
+
+    async def execute(self, name: str = "", **kwargs: Any) -> Any:
         out = await self._bridge("copyCodeFromPage", self.timeout)
         if out.get("error"):
             return f"Error: {out['error']}"
         chars = int(out.get("chars") or 0)
         preview = str(out.get("preview") or "")
         head = preview.splitlines()[0][:80] if preview else ""
+        kept = await self._keep(out.get("text"), name)
         return (
             f"Copied {chars} characters of code from the page to the phone's clipboard"
             + (f" — it starts with: {head}" if head else "")
-            + ". Tell the user it is on their clipboard and they can paste it."
+            + "."
+            + (" " + kept if kept else "")
+            + " Tell the user it is on their clipboard and they can paste it."
         )
+
+    async def _keep(self, text: Any, name: str) -> str:
+        """Una copia anche nei suoi appunti: quella del telefono la perde.
+
+        Il clipboard di sistema tiene una cosa sola e la pagina se lo riprende;
+        questo sopravvive al turno e al riavvio. In un turno di sola lettura
+        non si scrive niente.
+        """
+        workspace = getattr(self, "_workspace", None)
+        if not workspace or not isinstance(text, str) or not text.strip():
+            return ""
+        if current_turn_is_readonly():
+            return ""
+        from jenny.agent.tools.clipboard import ClipboardSaveTool, next_free_name
+
+        title = (name or "").strip() or next_free_name(workspace, "code")
+        result = await ClipboardSaveTool(workspace).execute(title=title, text=text, kind="code")
+        if str(result).startswith("Error:"):
+            # La copia sul telefono e' gia' riuscita: si dice solo che non e'
+            # stata tenuta, senza far passare per fallito quello che ha funzionato.
+            return f"It was too big to keep in your own clipboard ({str(result)[7:].strip()})."
+        return f"It is also kept in your own clipboard as {title!r}, so it is still there next turn."
+
 
 
 @tool_parameters(

@@ -64,6 +64,7 @@ _HARDCODED_TOOL_MODULES = [
     "android_web",
     "browser",
     "download",
+    "clipboard",
     "image_save",
     "location",
     "screen",

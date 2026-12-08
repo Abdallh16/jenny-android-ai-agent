@@ -75,6 +75,8 @@ TOOL_FAMILIES: dict[str, str] = {
             "my_tools",
             # La sua casa: l'albero e la scheda di un file la guardano soltanto.
             "workspace_tree", "file_info",
+            # Gli appunti suoi: guardarne l'elenco o rileggere una voce non tocca niente.
+            "clipboard_list", "clipboard_read",
         ),
         "read",
     ),
@@ -93,6 +95,9 @@ TOOL_FAMILIES: dict[str, str] = {
             # spunta): lascia un segno come una scrittura, e senza questa riga
             # finiva nel generico "busy" (08/12/2026).
             "use_app",
+            # Gli appunti suoi: metterci una cosa, toglierne una, scriverla
+            # come file — tutte cose che lasciano un segno (08/12/2026).
+            "clipboard_save", "clipboard_delete", "clipboard_export",
         ),
         "write",
     ),
@@ -100,7 +105,7 @@ TOOL_FAMILIES: dict[str, str] = {
     **dict.fromkeys(
         (
             "web_fetch", "browser_open", "browser_read", "browser_do", "browser_close",
-            "browser_snapshot", "browser_copy", "browser_watch",
+            "browser_snapshot", "browser_copy", "browser_copy_code", "browser_watch",
             "chrome_open", "chrome_read_page", "chrome_click", "chrome_type",
             "chrome_snapshot", "chrome_scroll", "chrome_back", "chrome_enter",
             "chrome_setup", "chrome_return_to_app", "open_downloads_folder",

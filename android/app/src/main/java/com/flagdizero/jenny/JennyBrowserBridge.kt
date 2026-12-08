@@ -1082,6 +1082,10 @@ class JennyBrowserBridge(context: Context, slot: Int, private val persistent: Bo
                 .put("ok", true)
                 .put("chars", text.length)
                 .put("preview", text.take(400))
+                // Il testo intero torna in Python: la copia sul telefono ne tiene
+                // una sola e la pagina la sovrascrive, quella negli appunti di
+                // Kira no (v. clipboard.py).
+                .put("text", text)
                 .toString()
         } catch (e: Exception) {
             errorJson("could not put it on the clipboard: ${e.javaClass.simpleName}")
