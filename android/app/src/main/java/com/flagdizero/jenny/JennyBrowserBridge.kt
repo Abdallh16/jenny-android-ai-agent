@@ -962,6 +962,46 @@ class JennyBrowserBridge(context: Context, slot: Int, private val persistent: Bo
     }
 
     /**
+     * Apre l'indirizzo nel **Chrome del telefono**, non nella nostra WebView.
+     *
+     * Serve ai siti che dentro una WebView non funzionano: Google risponde
+     * «permesso negato» ad AI Studio e ai flussi di accesso, e non c'e' niente
+     * che possiamo fare nella pagina per convincerlo. Non e' un ripiego da
+     * nascondere: e' la strada che funziona sempre, e l'utente la vede (Chrome
+     * si apre davanti a lui, con il suo account gia' dentro).
+     *
+     * `package` vuoto: se Chrome c'e' si apre Chrome, altrimenti il browser di
+     * sistema. L'`Intent` e' esplicito nel chiedere una scheda nuova
+     * (`NEW_TASK`), cosi' non torna sopra la nostra app nel task sbagliato.
+     */
+    fun openInChrome(url: String): String = MainHop.call(
+        5_000L, errorJson("the main thread did not answer"), TAG, runLate = true,
+    ) {
+        val target = url.trim()
+        if (target.isEmpty()) return@call errorJson("no address to open")
+        val ctx = appContext
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(target))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val chrome = ctx.packageManager.getLaunchIntentForPackage("com.android.chrome")
+        if (chrome != null) intent.setPackage("com.android.chrome")
+        try {
+            ctx.startActivity(intent)
+            Log.i(TAG, "Handed to Chrome: $target")
+            """{"ok":true,"browser":"chrome","url":${quote(target)}}"""
+        } catch (e: Exception) {
+            // Nessun Chrome: si riprova senza il pacchetto fissato, cosi' si apre
+            // il browser che c'e'.
+            try {
+                ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(target))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                """{"ok":true,"browser":"system","url":${quote(target)}}"""
+            } catch (again: Exception) {
+                errorJson("no browser could open that address: ${again.javaClass.simpleName}")
+            }
+        }
+    }
+
+    /**
      * Mostra la pagina a schermo intero: la stessa WebView, non interattiva.
      * Torna una frase per il modello; il tocco resta all'agente.
      */

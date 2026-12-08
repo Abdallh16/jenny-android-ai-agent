@@ -1091,6 +1091,11 @@ class _BrowserToolBase(AndroidWebGateMixin, Tool):
     tool_parameters_schema(
         url=StringSchema("URL to open (http/https only)"),
         filter=StringSchema("Optional: only show elements whose label contains this text"),
+        chrome=BooleanSchema(description=(
+            "Open it in the phone's own Chrome instead of Kira's browser. Use this for a site "
+            "that refuses to work inside Kira's browser (Google sign-in and Google AI Studio "
+            "do): the user sees Chrome open on their own account, and can carry on there."
+        )),
         required=["url"],
     )
 )
@@ -1111,7 +1116,8 @@ class BrowserOpenTool(_BrowserToolBase):
         url = params.get("url")
         return {"what": "web", "label": url} if isinstance(url, str) else None
 
-    async def execute(self, url: str, filter: str = "", **kwargs: Any) -> Any:
+    async def execute(self, url: str, filter: str = "", chrome: bool = False,
+                      **kwargs: Any) -> Any:
         url = url.strip(" \t\r\n`\"'")
         from jenny.security.network import validate_url_target_async
 
@@ -1119,6 +1125,23 @@ class BrowserOpenTool(_BrowserToolBase):
         ok, err = await validate_url_target_async(url)
         if not ok:
             return f"Error: URL validation failed: {err}"
+
+        # Il Chrome del telefono, per i siti che dentro una WebView non
+        # funzionano (Google: «permesso negato»). Non e' un ripiego nascosto: si
+        # dice all'utente che quella pagina si apre in Chrome, e da li' continua
+        # lui. V. `JennyBrowserBridge.openInChrome`.
+        if chrome:
+            handed = await self._bridge("openInChrome", url)
+            if handed.get("error"):
+                return f"Error: {handed['error']}"
+            return (
+                f"Opened in Chrome on the phone: {url}\n\n"
+                "That page has to run in Chrome: inside Kira's browser this site refuses "
+                "(Google answers «permission denied»), and nothing in the page can change "
+                "that. Tell the user plainly that this one opens in Chrome, that they are "
+                "signed in there, and ask them to tell you what they see - do not claim the "
+                "page worked inside Kira's browser."
+            )
 
         # **La pagina e' gia' aperta su quell'indirizzo?** Allora non si ricarica.
         #
