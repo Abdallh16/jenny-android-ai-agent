@@ -1014,6 +1014,47 @@ class JennyBrowserBridge(context: Context, slot: Int, private val persistent: Bo
     }
 
     /**
+     * Esegue [js] e aspetta il valore **anche quando e' una Promise**.
+     *
+     * `evaluateJavascript` non aspetta: se lo script torna una Promise, la
+     * callback riceve `{}` — la Promise serializzata, non il suo valore.
+     * L'08/12/2026 questa e' la ragione per cui `save_image(page=true)` e
+     * `blobBase64` non funzionavano: lo script girava, leggeva i byte, e al
+     * ponte arrivava un oggetto vuoto che il lato Python leggeva come
+     * «immagine vuota». Un IIFE sincrono (`copyCodeFromPage`) non aveva il
+     * problema, ed e' per questo che copiare il codice funzionava e salvare
+     * l'immagine no.
+     *
+     * Qui lo script scrive il suo esito in una variabile globale e la si
+     * guarda finche' non c'e': un ciclo di letture, non un'attesa cieca.
+     */
+    private fun evaluateAwait(js: String, timeoutSeconds: Long): String {
+        val slot = "kiraAwait" + System.nanoTime().toString(36)
+        val name = "window." + slot
+        val starter = "(function(){try{" +
+            name + "=null;" +
+            "Promise.resolve((" + js + ")).then(function(v){" +
+            name + "=(typeof v==='string')?v:JSON.stringify(v);}," +
+            "function(e){" + name + "=JSON.stringify({error:String(e)});});" +
+            "return 'started';" +
+            "}catch(e){" + name + "=JSON.stringify({error:String(e)});return 'threw';}})()"
+        val started = unquote(evaluate(starter, timeoutSeconds))
+        if (started.isEmpty()) return errorJson("the page did not run the script")
+        val deadline = System.currentTimeMillis() + timeoutSeconds * 1000
+        while (System.currentTimeMillis() < deadline) {
+            val raw = unquote(
+                evaluate("(function(){var v=" + name + ";return (v===null||v===undefined)?'':v;})()", 10L)
+            )
+            if (raw.isNotEmpty()) {
+                evaluate("(function(){try{delete " + name + ";}catch(e){}return 'ok';})()", 5L)
+                return raw
+            }
+            Thread.sleep(120L)
+        }
+        return errorJson("the page did not finish reading within ${timeoutSeconds}s")
+    }
+
+    /**
      * I byte di un `blob:` **della pagina**, in base64.
      *
      * Un `blob:` non e' un file su un server: esiste solo dentro la pagina che
@@ -1036,7 +1077,7 @@ class JennyBrowserBridge(context: Context, slot: Int, private val persistent: Bo
             return JSON.stringify({error: String(e)});
           }
         })()"""
-        return unquote(evaluate(js, timeoutSeconds))
+        return evaluateAwait(js, timeoutSeconds)
     }
 
     /**
@@ -1058,17 +1099,25 @@ class JennyBrowserBridge(context: Context, slot: Int, private val persistent: Bo
      */
     fun grabPageImage(timeoutSeconds: Long = DEFAULT_TIMEOUT_SECONDS): String {
         val js = """(async () => {
+          const seen = (el) => {
+            try { const r = el.getBoundingClientRect(); return r.width * r.height > 0; }
+            catch (e) { return false; }
+          };
           const cands = [];
           for (const img of Array.from(document.querySelectorAll('img'))) {
             const w = img.naturalWidth || img.width || 0;
             const h = img.naturalHeight || img.height || 0;
-            if (w >= 96 && h >= 96) cands.push({kind: 'img', el: img, w: w, h: h});
+            if (w >= 32 && h >= 32) cands.push({kind: 'img', el: img, w: w, h: h, seen: seen(img)});
           }
           for (const cv of Array.from(document.querySelectorAll('canvas'))) {
-            if (cv.width >= 96 && cv.height >= 96) cands.push({kind: 'canvas', el: cv, w: cv.width, h: cv.height});
+            if (cv.width >= 32 && cv.height >= 32) {
+              cands.push({kind: 'canvas', el: cv, w: cv.width, h: cv.height, seen: seen(cv)});
+            }
           }
           if (!cands.length) return JSON.stringify({error: 'no image or canvas on this page'});
-          cands.sort((a, b) => (b.w * b.h) - (a.w * a.h));
+          // Prima quella che si vede davvero, poi la piu' grande: una miniatura
+          // nascosta non e' l'immagine che l'utente sta guardando.
+          cands.sort((a, b) => ((b.seen ? 1 : 0) - (a.seen ? 1 : 0)) || ((b.w * b.h) - (a.w * a.h)));
           const best = cands[0];
           const out = {w: best.w, h: best.h, kind: best.kind};
           const b64 = (bytes) => {
@@ -1085,6 +1134,7 @@ class JennyBrowserBridge(context: Context, slot: Int, private val persistent: Bo
             cv.getContext('2d').drawImage(best.el, 0, 0, best.w, best.h);
             return cv.toDataURL('image/png');
           };
+          const src = best.kind === 'img' ? (best.el.currentSrc || best.el.src || '') : '';
           try {
             if (best.kind === 'canvas') {
               const url = best.el.toDataURL('image/png');
@@ -1092,31 +1142,43 @@ class JennyBrowserBridge(context: Context, slot: Int, private val persistent: Bo
               out.data = url.split(',')[1];
               return JSON.stringify(out);
             }
-            const src = best.el.currentSrc || best.el.src || '';
             if (src.indexOf('data:') === 0) {
               out.mime = src.slice(5, src.indexOf(';'));
               out.data = src.split(',')[1];
               return JSON.stringify(out);
             }
+            let fetchWhy = '';
             if (src) {
               try {
                 const r = await fetch(src);
+                if (!r.ok) throw new Error('HTTP ' + r.status);
                 const b = await r.blob();
                 const buf = new Uint8Array(await b.arrayBuffer());
+                if (!buf.length) throw new Error('the address returned 0 bytes');
                 out.mime = b.type || 'image/png';
                 out.data = b64(buf);
                 return JSON.stringify(out);
-              } catch (e) { /* CORS: si prova a ridisegnarla */ }
+              } catch (e) { fetchWhy = String(e); }
             }
-            const url = fromCanvas();
-            out.mime = 'image/png';
-            out.data = url.split(',')[1];
-            return JSON.stringify(out);
+            try {
+              const url = fromCanvas();
+              out.mime = 'image/png';
+              out.data = url.split(',')[1];
+              return JSON.stringify(out);
+            } catch (e) {
+              // Canvas «sporco»: i byte dell'immagine non sono leggibili da
+              // questa pagina (CORS). Non e' un vicolo cieco: l'indirizzo si
+              // puo' prendere per un'altra strada, e va detto, non ritentato.
+              out.error = 'the page would not hand over the bytes: ' +
+                (fetchWhy || '') + ' / canvas: ' + String(e);
+              if (src) out.url = src;
+              return JSON.stringify(out);
+            }
           } catch (e) {
-            return JSON.stringify({error: String(e)});
+            return JSON.stringify({error: String(e), url: src || undefined});
           }
         })()"""
-        return unquote(evaluate(js, timeoutSeconds))
+        return evaluateAwait(js, timeoutSeconds)
     }
 
     /**

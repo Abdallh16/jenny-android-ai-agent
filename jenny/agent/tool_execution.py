@@ -25,6 +25,7 @@ from jenny.agent.progress_events import (
     invoke_file_edit_progress,
     on_progress_accepts_file_edit_events,
 )
+from jenny.agent.repeat_guard import REFUSAL_DETAIL
 from jenny.agent.tool_error_policy import TOOL_ERROR_RETRY_HINT
 from jenny.agent.tools.result import ToolResult, is_error_text, render_for_model
 from jenny.agent.turn_work import note_tool as note_outside_undo
@@ -276,6 +277,16 @@ class ToolExecutionMixin:
             events.append(event)
             if error is not None and fatal_error is None:
                 fatal_error = error
+        # Ogni chiamata **eseguita** entra nel freno, con l'esito che ha avuto:
+        # e' da questa coppia (azione, esito) che nasce il «due volte lo stesso
+        # giro». I rifiuti del freno stesso restano fuori, o il rifiuto
+        # diventerebbe il nuovo esito da ripetere.
+        guard = getattr(spec, "repeat_guard", None)
+        if guard is not None:
+            for tool_call, (_result, event, _error) in zip(tool_calls, tool_results):
+                if event.get("detail") == REFUSAL_DETAIL:
+                    continue
+                guard.record(tool_call.name, tool_call.arguments, _result)
         return results, events, fatal_error
 
     def _tool_error_outcome(
@@ -538,6 +549,21 @@ class ToolExecutionMixin:
             return refusal, {
                 "name": tool_call.name, "status": "ok", "detail": "refused: phone consent",
             }, None
+        # Il freno ai giri che si ripetono (``agent.repeat_guard``): sta qui,
+        # dopo i cancelli del consenso e prima di toccare qualunque cosa, perche'
+        # un rifiuto non deve costare un'azione. La stessa chiamata con lo stesso
+        # esito due volte vuol dire che la terza non cambierebbe niente.
+        guard = getattr(spec, "repeat_guard", None)
+        if guard is not None:
+            refusal = guard.before(tool_call.name, params)
+            if refusal is not None:
+                budget.credit()
+                await self._emit_tool_result(spec, tool_call, params, started, result=refusal)
+                return refusal, {
+                    "name": tool_call.name,
+                    "status": "ok",
+                    "detail": REFUSAL_DETAIL,
+                }, None
         emit_file_edit_events = (
             spec.progress_callback is not None
             and on_progress_accepts_file_edit_events(spec.progress_callback)

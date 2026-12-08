@@ -46,6 +46,7 @@ from jenny.agent.inflight_compaction import (
     mark_compacted,
     plan_cut,
 )
+from jenny.agent.repeat_guard import RepeatGuard
 from jenny.agent.request_execution import RequestExecutionMixin, RequestOverrides
 from jenny.agent.response_outcome import (
     ResponseOutcome,
@@ -172,6 +173,10 @@ class AgentRunSpec:
     # turno. I subagent e i chiamanti diretti restano col confine.
     closed_reasoning_flagged: bool = False
     on_context_overflow: Callable[[int], Any] | None = None  # Called when context_length error; receives current window, returns new window
+    # Il freno ai giri che si ripetono (``agent.repeat_guard``): azione + esito
+    # dello stesso run. Nasce col run, muore col run: il «due volte» e' dentro
+    # il turno, non attraverso i turni.
+    repeat_guard: RepeatGuard = field(default_factory=RepeatGuard)
 
 
 @dataclass(slots=True)

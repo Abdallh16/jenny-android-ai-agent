@@ -74,19 +74,19 @@ jobs:
           "$BT/apksigner" verify --verbose --print-certs "$APK"
           "$BT/aapt2" dump badging "$APK" | grep -E "package:|sdkVersion|native-code|application-label:"
           unzip -l "$APK" | grep -oE "lib/[a-z0-9_-]+/" | sort | uniq -c
-          cp "$APK" kira-2.1.0-kira12-armv7.apk
-          sha256sum kira-2.1.0-kira12-armv7.apk | tee kira.sha256
+          cp "$APK" kira-2.1.0-kira13-armv7.apk
+          sha256sum kira-2.1.0-kira13-armv7.apk | tee kira.sha256
       - uses: actions/upload-artifact@v4
         with:
           name: kira-armv7
           path: |
-            kira-2.1.0-kira12-armv7.apk
+            kira-2.1.0-kira13-armv7.apk
             kira.sha256
       - name: Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release delete v2.1.0-kira12 --yes --cleanup-tag 2>/dev/null || true
-          gh release create v2.1.0-kira12 kira-2.1.0-kira12-armv7.apk kira.sha256 --target "$GITHUB_SHA" \
-            --title "Kira 2.1.0-kira12 (armeabi-v7a)" \
-            --notes "Kira: a modified build of Jenny v2.1.0 (AGPL-3.0) with extra tools. Kira's own in-app browser (browser_*), Chrome tools (chrome_*), MCP with OAuth, browser watch and copy, a visible Download/Kira folder, Arabic interface with RTL, and a sleep-when-idle background lifecycle. This build (kira12) fixes the two defects reported from the phone after kira11. The mascot: the flight no longer hands her over to the full-screen stage while her own window goes dark, which is why she could vanish mid-air or end up off the screen; the window that draws her is the window that moves, every coordinate is clamped to the screen, a drag follows the finger on both axes without snapping to a side, and on release she falls and runs to the nearest edge, chosen from where she actually is instead of always the left. Pictures from a page: the biggest image or canvas is read straight out of the page, with no button pressed, and saved to Pictures/Kira, so a download button under an overlay, or a picture that has no address at all, no longer blocks her. Google AI Studio keeps working inside Kira's browser, which the phone confirmed: the browser sends the device's real Chrome user agent. Package com.abdallah.pocketagent with the same signing key as Pocket Agent, so it updates over it and keeps its data. See MODIFICATIONS.md. Not affiliated with flagDiZero."
+          gh release delete v2.1.0-kira13 --yes --cleanup-tag 2>/dev/null || true
+          gh release create v2.1.0-kira13 kira-2.1.0-kira13-armv7.apk kira.sha256 --target "$GITHUB_SHA" \
+            --title "Kira 2.1.0-kira13 (armeabi-v7a)" \
+            --notes "Kira: a modified build of Jenny v2.1.0 (AGPL-3.0) with extra tools. Kira's own in-app browser (browser_*), Chrome tools (chrome_*), MCP with OAuth, browser watch and copy, a visible Download/Kira folder, Arabic interface with RTL, and a sleep-when-idle background lifecycle. This build (kira13) fixes what the phone reported after kira12. Saving a picture from a page: the script that reads the bytes returns a promise, and the bridge read the promise instead of its value, so every in-page read came back empty; it now waits for the value, picks the picture a person actually sees, reads it from the page, and if the page refuses the bytes it takes the picture from its address instead; then it checks the file on disk (it exists, it is not empty, its header is a real image) before it says it saved it, and a failure says which of those it was. Repeating a failing cycle: the agent loop now remembers action and result, so when the same action returns the same result twice the third attempt is refused and it either takes a different route or stops and tells the user what failed; it can no longer loop on generate, edit, save, fail, back. Everything else is kira12 unchanged: the browser, the notification that only shows while a turn is actually running, and the mascot drag. Package com.abdallah.pocketagent with the same signing key as Pocket Agent, so it updates over it and keeps its data. See MODIFICATIONS.md. Not affiliated with flagDiZero."

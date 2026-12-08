@@ -65,6 +65,46 @@ def _readable_name(alt: str, url: str) -> str:
     return f"{stem}-{time.strftime('%Y-%m-%d-%H%M')}"
 
 
+def _probe_image(data: bytes) -> str | None:
+    """Che immagine e', e quanto e' grande, letto **dai byte**.
+
+    Non basta che i byte non siano vuoti: un file da 900 byte che si chiama
+    ``.png`` e' un errore di pagina, non una foto. Qui si guarda l'intestazione
+    e si dice «PNG 1024x1024» solo quando e' vero.
+    """
+    from jenny.utils.helpers import detect_image_mime
+
+    mime = detect_image_mime(data)
+    if not mime:
+        return None
+    size = ""
+    try:
+        if mime == "image/png" and len(data) >= 24:
+            width = int.from_bytes(data[16:20], "big")
+            height = int.from_bytes(data[20:24], "big")
+            size = f" {width}x{height}"
+        elif mime == "image/gif" and len(data) >= 10:
+            width = int.from_bytes(data[6:8], "little")
+            height = int.from_bytes(data[8:10], "little")
+            size = f" {width}x{height}"
+        elif mime == "image/jpeg":
+            index = 2
+            while index + 9 < len(data):
+                if data[index] != 0xFF:
+                    index += 1
+                    continue
+                marker = data[index + 1]
+                if marker in (0xC0, 0xC1, 0xC2, 0xC3, 0xC5, 0xC6, 0xC7, 0xC9, 0xCA, 0xCB):
+                    height = int.from_bytes(data[index + 5:index + 7], "big")
+                    width = int.from_bytes(data[index + 7:index + 9], "big")
+                    size = f" {width}x{height}"
+                    break
+                index += 2 + int.from_bytes(data[index + 2:index + 4], "big")
+    except (IndexError, ValueError):
+        size = ""
+    return f"{mime}{size}"
+
+
 @tool_parameters(
     tool_parameters_schema(
         url=StringSchema("The image's own address. Omit it (and ref) to list the page's images."),
@@ -131,7 +171,14 @@ class SaveImageTool(Tool):
 
     async def _save_from_page(self, method: str, extra: tuple[Any, ...], name: str,
                               source: str = "") -> str:
-        """I byte di qualcosa che vive nella pagina aperta, salvati come immagine."""
+        """I byte di qualcosa che vive nella pagina aperta, salvati come immagine.
+
+        Non si fida di aver *chiesto* i byte: li controlla. Dopo il salvataggio
+        il file deve esistere, non essere vuoto e avere un'intestazione da
+        immagine; se una di queste tre cose manca, l'errore dice quale. Ed e'
+        il motivo per cui tre giri di lavoro sembravano giusti e non
+        funzionavano: nessuno guardava il file.
+        """
         from jenny.agent.tools.browser import _call, _state
 
         if self._android is None or _state(self._owner).instance is None:
@@ -155,22 +202,74 @@ class SaveImageTool(Tool):
             try:
                 out = json.loads(out)
             except ValueError:
-                return f"Error: could not read the image from the page: {out[:200]}"
+                return (
+                    "Error: the browser bridge answered with something that is not an "
+                    f"answer about an image: {out[:200]}"
+                )
         if not isinstance(out, dict):
-            return "Error: could not read the image from the page."
-        if out.get("error"):
-            return f"Error: could not read the image from the page: {out['error']}"
-        try:
-            data = base64.b64decode(str(out.get("data") or ""), validate=False)
-        except Exception:  # noqa: BLE001 - base64 rotto = nessun file
-            return "Error: the page returned an image I could not decode."
+            return "Error: the browser bridge answered with something that is not an image."
+        data = b""
+        if not out.get("error"):
+            try:
+                data = base64.b64decode(str(out.get("data") or ""), validate=False)
+            except Exception:  # noqa: BLE001 - base64 rotto = nessun file
+                return "Error: the page returned an image whose bytes I could not decode."
         if not data:
-            return "Error: the page returned an empty image."
+            # La pagina non ha voluto i byte (o non li ha). Se ci ha lasciato
+            # l'indirizzo, si prova **un'altra** strada: prenderlo da fuori. Non
+            # e' un ritentativo dello stesso tentativo.
+            address = str(out.get("url") or "")
+            why = str(out.get("error") or "the page returned an empty image")
+            if address:
+                by_address = await self._save_by_address(address, name)
+                if not is_error_text(by_address):
+                    return by_address + f" (the page itself would not hand over the bytes: {why})"
+                return f"Error: {why}. Taking its address from outside failed too: {by_address}"
+            return f"Error: {why}"
+        probe = _probe_image(data)
+        if probe is None:
+            return (
+                f"Error: what the page handed over is not a decodable image "
+                f"({len(data)} bytes, no image header). Not saved."
+            )
         from jenny.agent.tools.download import DownloadFileTool
 
         if not Path(name).suffix:
             name = name + _ext_for(str(out.get("mime") or ""), data)
-        return await DownloadFileTool(workspace=self._workspace).save_bytes(name, data, source)
+        saved = await DownloadFileTool(workspace=self._workspace).save_bytes(name, data, source)
+        return self._verified(saved, probe)
+
+    async def _save_by_address(self, address: str, name: str) -> str:
+        """La stessa immagine presa dall'indirizzo, quando la pagina non cede i byte."""
+        from jenny.agent.tools.download import DownloadFileTool
+
+        if Path(name).suffix:
+            name = str(Path(name).with_suffix(""))
+        return await DownloadFileTool(workspace=self._workspace).execute(url=address, filename=name)
+
+    def _verified(self, saved: str, probe: str) -> str:
+        """Il file c'e' davvero? Questa e' la riga che mancava da tre giri."""
+        if is_error_text(saved):
+            return saved
+        match = re.search(r"Saved (\S+)", saved)
+        if not match:
+            return saved
+        rel = match.group(1)
+        from jenny.agent.tools.download import current_write_root
+
+        path = current_write_root(self._workspace) / rel
+        try:
+            size = path.stat().st_size
+        except OSError as exc:
+            return f"Error: storage refused the image: it is not at {rel} ({exc})"
+        if size <= 0:
+            return f"Error: the file at {rel} is empty."
+        note = ""
+        from jenny.runtime.visible_files import get_android_context
+
+        if get_android_context() is None:
+            note = " The phone's gallery copy did not run (no phone here)."
+        return saved + f" Checked on disk: {rel} exists, {size} bytes, header says {probe}.{note}"
 
     async def _page_images(self) -> dict[str, Any] | str:
         """Le immagini della pagina aperta, o la frase che dice perche' no."""
