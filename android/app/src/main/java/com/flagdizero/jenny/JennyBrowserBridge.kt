@@ -1127,6 +1127,46 @@ class JennyBrowserBridge(context: Context, slot: Int, private val persistent: Bo
      * `blob:` non arriva qui (non e' un download, e' memoria della pagina):
      * per quelli c'e' [blobBase64].
      */
+    private fun capturePageDownload(url: String, disposition: String?, mime: String?) {
+        Thread {
+            val tmp = File(appContext.cacheDir, "kira-download-${System.nanoTime()}")
+            try {
+                // Con i cookie e lo user agent della pagina: senza, il server
+                // risponde 403 e il file non arriva (era il silenzio di prima).
+                val cookies = android.webkit.CookieManager.getInstance().getCookie(url) ?: ""
+                val ua = pageUserAgent
+                val conn = java.net.URL(url).openConnection() as java.net.HttpURLConnection
+                conn.connectTimeout = 15_000
+                conn.readTimeout = 30_000
+                conn.instanceFollowRedirects = true
+                if (cookies.isNotEmpty()) conn.setRequestProperty("Cookie", cookies)
+                if (ua.isNotEmpty()) conn.setRequestProperty("User-Agent", ua)
+                if (mime != null) conn.setRequestProperty("Accept", "$mime,*/*")
+                conn.inputStream.use { input -> tmp.outputStream().use { out -> input.copyTo(out) } }
+                val size = tmp.length()
+                if (size <= 0L) {
+                    reportDownload("Download failed: the server sent an empty file", ok = false)
+                    return@Thread
+                }
+                val name = downloadName(disposition, url, mime)
+                val saved = KiraFilesBridge(appContext).export(tmp.absolutePath, name)
+                if (saved.startsWith("Error")) {
+                    reportDownload(
+                        "Download failed: " + saved.removePrefix("Error").trim().take(140), ok = false,
+                    )
+                } else {
+                    reportDownload(
+                        "Saved to Pictures/Kira · $name · ${(size / 1024).coerceAtLeast(1)} KB", ok = true,
+                    )
+                }
+            } catch (e: Exception) {
+                reportDownload("Download failed: ${e.javaClass.simpleName}", ok = false)
+            } finally {
+                tmp.delete()
+            }
+        }.start()
+    }
+
     /**
      * Il salvataggio di un download **fatto dall'utente**, con la prova in mano.
      *
@@ -1236,46 +1276,6 @@ class JennyBrowserBridge(context: Context, slot: Int, private val persistent: Bo
         } finally {
             tmp.delete()
         }
-    }
-
-    private fun capturePageDownload(url: String, disposition: String?, mime: String?) {
-        Thread {
-            val tmp = File(appContext.cacheDir, "kira-download-${System.nanoTime()}")
-            try {
-                // Con i cookie e lo user agent della pagina: senza, il server
-                // risponde 403 e il file non arriva (era il silenzio di prima).
-                val cookies = android.webkit.CookieManager.getInstance().getCookie(url) ?: ""
-                val ua = pageUserAgent
-                val conn = java.net.URL(url).openConnection() as java.net.HttpURLConnection
-                conn.connectTimeout = 15_000
-                conn.readTimeout = 30_000
-                conn.instanceFollowRedirects = true
-                if (cookies.isNotEmpty()) conn.setRequestProperty("Cookie", cookies)
-                if (ua.isNotEmpty()) conn.setRequestProperty("User-Agent", ua)
-                if (mime != null) conn.setRequestProperty("Accept", "$mime,*/*")
-                conn.inputStream.use { input -> tmp.outputStream().use { out -> input.copyTo(out) } }
-                val size = tmp.length()
-                if (size <= 0L) {
-                    reportDownload("Download failed: the server sent an empty file", ok = false)
-                    return@Thread
-                }
-                val name = downloadName(disposition, url, mime)
-                val saved = KiraFilesBridge(appContext).export(tmp.absolutePath, name)
-                if (saved.startsWith("Error")) {
-                    reportDownload(
-                        "Download failed: " + saved.removePrefix("Error").trim().take(140), ok = false,
-                    )
-                } else {
-                    reportDownload(
-                        "Saved to Pictures/Kira · $name · ${(size / 1024).coerceAtLeast(1)} KB", ok = true,
-                    )
-                }
-            } catch (e: Exception) {
-                reportDownload("Download failed: ${e.javaClass.simpleName}", ok = false)
-            } finally {
-                tmp.delete()
-            }
-        }.start()
     }
 
     /** Un nome leggibile per il file: dalla disposizione, o dall'URL. */
