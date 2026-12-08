@@ -16,9 +16,9 @@ a metterci il codice per l'utente, e da oggi lo mette **anche** qui.
 
 from __future__ import annotations
 
-import asyncio
 import json
 import re
+import threading
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
@@ -27,6 +27,7 @@ from typing import Any
 from loguru import logger
 
 from jenny.agent.tools.base import Tool, tool_parameters
+from jenny.agent.tools.result import is_error_text
 from jenny.agent.tools.schema import StringSchema, tool_parameters_schema
 from jenny.security.workspace_access import READONLY_TOOL_REFUSAL, current_turn_is_readonly
 from jenny.utils.helpers import ensure_dir
@@ -48,7 +49,11 @@ READ_CHARS = 20_000
 #: tiene l'intervallo arabo esplicito).
 _SLUG_BAD = re.compile(r"[^0-9A-Za-z\u0600-\u06FF\u0750-\u077F_-]+")
 
-_lock = asyncio.Lock()
+#: Un lucchetto di *thread*, non di asyncio: dentro non c'e' nessun await
+#: (solo lettura e scrittura di un file), e una primitiva asyncio in una
+#: globale di modulo lega il primo event loop e non si lascia ereditare da un
+#: secondo ``asyncio.run`` (v. tests/runtime/test_loop_bound_globals.py).
+_lock = threading.Lock()
 
 
 def _now() -> str:
@@ -204,7 +209,7 @@ class ClipboardSaveTool(_ClipboardTool):
             "link" if body.strip().startswith(("http://", "https://")) and "\n" not in body.strip()
             else "text"
         )
-        async with _lock:
+        with _lock:
             entries = self._store.load()
             now = _now()
             existing = next((e for e in entries if e["name"] == label), None)
@@ -332,7 +337,7 @@ class ClipboardDeleteTool(_ClipboardTool):
     async def execute(self, name: str, **kwargs: Any) -> str:
         if current_turn_is_readonly():
             return READONLY_TOOL_REFUSAL
-        async with _lock:
+        with _lock:
             entries = self._store.load()
             entry = self._store.find(entries, name)
             if entry is None:
@@ -385,7 +390,7 @@ class ClipboardExportTool(_ClipboardTool):
         saved = await DownloadFileTool(self._workspace).save_bytes(
             target, entry["text"].encode("utf-8"), url=str(entry.get("source") or ""),
         )
-        if saved.startswith("Error:"):
+        if is_error_text(saved):
             return saved
         return f"{entry['name']!r} written out as a file. {saved}"
 

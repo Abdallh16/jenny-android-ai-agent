@@ -901,6 +901,56 @@ def _end_download_file(args: Mapping[str, Any], outcome: _Outcome) -> str:
     return "saved to workspace downloads"
 
 
+# -- clipboard ---------------------------------------------------------------
+#
+# Gli appunti suoi, non quelli del telefono: quello che si legge nel pannello
+# deve dire *cosa* sta tenendo, non «clipboard».
+
+
+def _start_clipboard_save(args: Mapping[str, Any]) -> str:
+    title = str(args.get("title") or "").strip()
+    return f"keeping {title[:40]!r} in her clipboard" if title else "keeping something in her clipboard"
+
+
+def _end_clipboard_save(args: Mapping[str, Any], outcome: _Outcome) -> str:
+    return "kept in her clipboard"
+
+
+def _start_clipboard_list(args: Mapping[str, Any]) -> str:
+    return "looking through her clipboard"
+
+
+def _end_clipboard_list(args: Mapping[str, Any], outcome: _Outcome) -> str:
+    return "clipboard listed"
+
+
+def _start_clipboard_read(args: Mapping[str, Any]) -> str:
+    name = str(args.get("name") or "").strip()
+    return f"reading {name[:40]!r} from her clipboard" if name else "reading from her clipboard"
+
+
+def _end_clipboard_read(args: Mapping[str, Any], outcome: _Outcome) -> str:
+    return "read from her clipboard"
+
+
+def _start_clipboard_delete(args: Mapping[str, Any]) -> str:
+    name = str(args.get("name") or "").strip()
+    return f"dropping {name[:40]!r} from her clipboard" if name else "dropping an entry from her clipboard"
+
+
+def _end_clipboard_delete(args: Mapping[str, Any], outcome: _Outcome) -> str:
+    return "dropped from her clipboard"
+
+
+def _start_clipboard_export(args: Mapping[str, Any]) -> str:
+    name = str(args.get("name") or "").strip()
+    return f"writing {name[:40]!r} out as a file" if name else "writing an entry out as a file"
+
+
+def _end_clipboard_export(args: Mapping[str, Any], outcome: _Outcome) -> str:
+    return "written to the phone"
+
+
 # -- python_exec -------------------------------------------------------------
 
 
@@ -1232,6 +1282,11 @@ _FORMATTERS: dict[str, tuple[_StartFn, _EndFn]] = {
     "download_file": (_start_download_file, _end_download_file),
     # Un'immagine salvata e' un download, con la stessa riga di esito.
     "save_image": (_start_download_file, _end_download_file),
+    "clipboard_save": (_start_clipboard_save, _end_clipboard_save),
+    "clipboard_list": (_start_clipboard_list, _end_clipboard_list),
+    "clipboard_read": (_start_clipboard_read, _end_clipboard_read),
+    "clipboard_delete": (_start_clipboard_delete, _end_clipboard_delete),
+    "clipboard_export": (_start_clipboard_export, _end_clipboard_export),
     "python_exec": (_start_python_exec, _end_python_exec),
     "write_stdin": (_start_write_stdin, _end_write_stdin),
     "list_exec_sessions": (_start_list_exec_sessions, _end_list_exec_sessions),

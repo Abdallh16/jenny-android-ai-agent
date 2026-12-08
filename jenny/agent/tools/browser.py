@@ -26,6 +26,7 @@ from loguru import logger
 # con cui si marca il contenuto non fidato, deve cambiare per tutti insieme.
 from jenny.agent.tools.android_web import _UNTRUSTED_BANNER, AndroidWebGateMixin
 from jenny.agent.tools.base import Tool, tool_parameters
+from jenny.agent.tools.result import is_error_text
 from jenny.agent.tools.schema import (
     ArraySchema,
     BooleanSchema,
@@ -1263,7 +1264,7 @@ class BrowserCopyCodeTool(_BrowserToolBase):
 
         title = (name or "").strip() or next_free_name(workspace, "code")
         result = await ClipboardSaveTool(workspace).execute(title=title, text=text, kind="code")
-        if str(result).startswith("Error:"):
+        if is_error_text(result):
             # La copia sul telefono e' gia' riuscita: si dice solo che non e'
             # stata tenuta, senza far passare per fallito quello che ha funzionato.
             return f"It was too big to keep in your own clipboard ({str(result)[7:].strip()})."
