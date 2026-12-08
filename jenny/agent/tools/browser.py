@@ -626,7 +626,12 @@ async def _call_locked(
     if bridge is None:
         return {"error": _no_slot_error(max_sessions, slot_wait_s), "no_slot": True}
     session.last_use = time.monotonic()
-    fn = getattr(bridge, method)
+    # Un ponte che non ha quel metodo non e' una pagina rotta: e' un ponte
+    # vecchio (o un finto nei test). Si dice, e chi chiama prende l'altra strada,
+    # invece di buttare la sessione per un ``AttributeError``.
+    fn = getattr(bridge, method, None)
+    if fn is None:
+        return {"unsupported": method}
     try:
         raw = await asyncio.wait_for(asyncio.to_thread(fn, *args), timeout=timeout + 10)
         # Una pagina lenta non e` inattivita`: si timbra anche in uscita.
@@ -875,8 +880,14 @@ async def _retry_when_ready(
     deadline = time.monotonic() + _READY_WAIT_S
     while True:
         probe = await tool._bridge(
-            "probe", ref, role or "", name or "", tool.timeout, tool.engine,
+            "probeFor", ref, role or "", name or "", int(_READY_WAIT_S * 1000),
+            tool.timeout, tool.engine,
         )
+        if probe.get("unsupported") or "ready" not in probe:
+            # Un ponte senza ``probeFor``: si torna al ciclo di prima.
+            probe = await tool._bridge(
+                "probe", ref, role or "", name or "", tool.timeout, tool.engine,
+            )
         if probe.get("ready"):
             break
         if time.monotonic() >= deadline:
@@ -1370,7 +1381,23 @@ class BrowserDoTool(_BrowserToolBase):
         if (refusal := _refuse_step(self._session, steps)) is not None:
             return f"Error: {refusal}"
         payload = json.dumps(steps, ensure_ascii=False)
-        out = await self._bridge("act", payload, self.timeout, self.engine)
+        # Passi e attesa della reazione in un attraversamento solo: il ciclo che
+        # chiedeva `settle` ogni 150 ms costava fino a dieci giri di ponte per
+        # sapere una cosa sola (v. ``actThenSettle``). Se il ponte non lo sa fare
+        # — un ponte vecchio, o un finto nei test — si torna alla strada di prima.
+        combined = await self._bridge(
+            "actThenSettle", payload, self.timeout, _REACTION_WAIT_S * 1000, self.engine,
+        )
+        if combined.get("unsupported"):
+            combined = {}
+        if isinstance(combined.get("act"), dict):
+            out = combined["act"]
+            reacted: bool | None = bool(combined.get("reacted"))
+            step_ms = int(combined.get("ms") or 0)
+        else:
+            out = await self._bridge("act", payload, self.timeout, self.engine)
+            reacted = None
+            step_ms = 0
         if out.get("error"):
             return f"Error: {out['error']}"
         results = out.get("results") or []
@@ -1403,10 +1430,26 @@ class BrowserDoTool(_BrowserToolBase):
             header = f"Error: {first.get('action') or 'step'} failed — {why}\n" + header
         else:
             # Solo quando tutto e' andato: un click che non ha mosso niente lo si
-            # dice, invece di lasciar credere che la pagina abbia risposto.
-            reaction = await _wait_for_reaction(self, results, nav_hint)
+            # dice, invece di lasciar credere che la pagina abbia risposto. Il
+            # verdetto arriva gia' da Kotlin quando c'e' (``reacted``); la
+            # domanda a `settle` resta per il ponte che non lo sa fare.
+            if reacted is None:
+                reaction = await _wait_for_reaction(self, results, nav_hint)
+            elif not reacted and not nav_hint:
+                reaction = (
+                    f"note: no reaction to the click in {_REACTION_WAIT_S:.1f}s — the page did "
+                    "not change, the address did not change and the focus did not move. Either "
+                    "it needs longer (call browser_snapshot again), or this element does "
+                    "nothing on its own."
+                )
+            else:
+                reaction = ""
             if reaction:
                 notes.append(reaction)
+        if step_ms:
+            # I millisecondi restano un registro interno: l'utente non li vuole
+            # davanti (detto il 08/12/2026). Servono a chi legge i log, non a lui.
+            logger.info("browser_do: {} ms for {} step(s)", step_ms, len(steps))
         if notes:
             header += "\n" + "\n".join(notes)
 

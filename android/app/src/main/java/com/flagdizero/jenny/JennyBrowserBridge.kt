@@ -32,6 +32,8 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
+import org.json.JSONObject
+import org.json.JSONTokener
 
 /**
  * WebView di sessione per i tool ``browser_*``: una pagina che **resta aperta**.
@@ -382,6 +384,34 @@ class JennyBrowserBridge(context: Context, slot: Int, private val persistent: Bo
         }
     }
 
+    private fun downloadHookJs(): String = """
+        (function(){
+          if (window.__kiraDownloadHook) return; window.__kiraDownloadHook = true;
+          document.addEventListener('click', function(ev){
+            try {
+              var t = ev.target;
+              var a = t && t.closest ? t.closest('a[download], a[href^="blob:"], a[href^="data:"]') : null;
+              if (!a) return;
+              var href = a.href || a.getAttribute('href') || '';
+              if (href.indexOf('blob:') !== 0 && href.indexOf('data:') !== 0) return;
+              var name = a.getAttribute('download') || '';
+              ev.preventDefault(); ev.stopPropagation();
+              (async function(){
+                try {
+                  var r = await fetch(href); var b = await r.blob();
+                  var buf = new Uint8Array(await b.arrayBuffer());
+                  var s = '';
+                  for (var i = 0; i < buf.length; i += 0x8000) {
+                    s += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000));
+                  }
+                  KiraDownload.save(btoa(s), b.type || '', name);
+                } catch (e) { try { KiraDownload.failed(String(e)); } catch (x) {} }
+              })();
+            } catch (e) {}
+          }, true);
+        })();
+    """.trimIndent()
+
     private val handler = Handler(Looper.getMainLooper())
     // Il browser principale di Kira (quello dell'utente, non degli aiutanti) ha
     // un profilo **che resta**: ci si accede una volta e i cookie sopravvivono
@@ -503,6 +533,17 @@ class JennyBrowserBridge(context: Context, slot: Int, private val persistent: Bo
             capturePageDownload(url, contentDisposition, mime)
         }
         installNetworkGuardOnMain(wv, appContext)
+        // Il download che parte dalla pagina: un `blob:` o un `data:` non passa
+        // dal DownloadListener, quindi si guarda il click e si prendono i byte.
+        try {
+            pageUserAgent = wv.settings.userAgentString ?: ""
+            wv.addJavascriptInterface(PageDownloads(), "KiraDownload")
+            if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+                WebViewCompat.addDocumentStartJavaScript(wv, downloadHookJs(), setOf("*"))
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "download hook not installed", e)
+        }
         webView = wv
     }
 
@@ -931,6 +972,103 @@ class JennyBrowserBridge(context: Context, slot: Int, private val persistent: Bo
     }
 
     /**
+     * Un blocco di passi **e** l'attesa della reazione, in un solo attraversamento.
+     *
+     * Perche': dopo ogni click Python chiamava `settle` ogni 150 ms per un
+     * secondo e mezzo — fino a dieci attraversamenti del ponte per sapere una
+     * cosa sola, ognuno col trasporto di 42 KB di script. Qui il ciclo sta dove
+     * costa: si confrontano le impronte prese **prima** del click (`marks`, che
+     * il motore gia' restituisce) con lo stato di adesso, e si torna appena
+     * cambiano. Un attraversamento, con i millisecondi veri dentro.
+     */
+    fun actThenSettle(
+        stepsJson: String, timeoutSeconds: Long = DEFAULT_TIMEOUT_SECONDS,
+        settleMs: Long = 1500, engine: String = ENGINE_V2,
+    ): String {
+        val started = System.currentTimeMillis()
+        val raw = act(stepsJson, timeoutSeconds, engine)
+        val marks = marksOf(raw)
+        var reacted = marks == null
+        var state = settle(timeoutSeconds, engine)
+        val deadline = System.currentTimeMillis() + settleMs
+        while (!reacted && System.currentTimeMillis() < deadline) {
+            if (differs(marks, state)) {
+                reacted = true
+                break
+            }
+            Thread.sleep(120)
+            state = settle(timeoutSeconds, engine)
+        }
+        if (!reacted && differs(marks, state)) reacted = true
+        return try {
+            val out = JSONObject()
+            out.put("act", JSONTokener(raw).nextValue())
+            out.put("reacted", reacted)
+            out.put("state", JSONObject(state))
+            out.put("ms", System.currentTimeMillis() - started)
+            out.toString()
+        } catch (e: Exception) {
+            raw
+        }
+    }
+
+    /** Le impronte dell'ultimo passo che le ha prese, o `null`. */
+    private fun marksOf(raw: String): JSONObject? = try {
+        val parsed = JSONTokener(raw).nextValue() as? JSONObject
+        val results = parsed?.optJSONArray("results")
+        var found: JSONObject? = null
+        if (results != null) {
+            for (i in 0 until results.length()) {
+                val marks = results.optJSONObject(i)?.optJSONObject("marks")
+                if (marks != null) found = marks
+            }
+        }
+        found
+    } catch (e: Exception) {
+        null
+    }
+
+    private fun differs(marks: JSONObject?, state: JSONObject): Boolean {
+        if (marks == null) return true
+        if (state.has("error")) return false
+        return marks.opt("muts") != state.opt("muts") ||
+            marks.optString("url") != state.optString("url") ||
+            marks.optString("focus") != state.optString("focus")
+    }
+
+    /**
+     * Aspetta che un elemento sia pronto, **dentro Kotlin**.
+     *
+     * Stessa ragione di [actThenSettle]: il ciclo di `probe` che stava in Python
+     * costava fino a sedici attraversamenti per una risposta sola.
+     */
+    fun probeFor(
+        ref: String, role: String, name: String, waitMs: Long = 2500,
+        timeoutSeconds: Long = DEFAULT_TIMEOUT_SECONDS, engine: String = ENGINE_V2,
+    ): String {
+        val started = System.currentTimeMillis()
+        var last = probe(ref, role, name, timeoutSeconds, engine)
+        val deadline = System.currentTimeMillis() + waitMs
+        while (System.currentTimeMillis() < deadline) {
+            val parsed = try {
+                JSONTokener(last).nextValue() as? JSONObject
+            } catch (e: Exception) {
+                null
+            }
+            if (parsed == null || parsed.optBoolean("ready", false)) break
+            Thread.sleep(120)
+            last = probe(ref, role, name, timeoutSeconds, engine)
+        }
+        return try {
+            val out = JSONObject(last)
+            out.put("ms", System.currentTimeMillis() - started)
+            out.toString()
+        } catch (e: Exception) {
+            last
+        }
+    }
+
+    /**
      * Lo stato della pagina adesso: quante mutazioni ha visto il suo osservatore,
      * da quanto non ne vede, indirizzo e fuoco.
      *
@@ -982,18 +1120,151 @@ class JennyBrowserBridge(context: Context, slot: Int, private val persistent: Bo
      * `blob:` non arriva qui (non e' un download, e' memoria della pagina):
      * per quelli c'e' [blobBase64].
      */
+    /**
+     * Il salvataggio di un download **fatto dall'utente**, con la prova in mano.
+     *
+     * L'08/12/2026: «بيفشل يدوي … بيقلي الصوره نزلت بس مفيش تنزيل فعلي». Il
+     * DownloadListener c'era, ma una pagina che salva da un `blob:` o da un
+     * `data:` non lo chiama mai, e quando lo chiamava la scrittura falliva in
+     * silenzio (solo logcat). Qui: si scrive, si controlla che il file esista e
+     * non sia vuoto, e si dice **quello che e' successo** — anche quando e' un
+     * no.
+     */
+    inner class PageDownloads {
+        @JavascriptInterface
+        fun save(dataBase64: String, mime: String, name: String): String =
+            savePageBytes(dataBase64, mime, name)
+
+        @JavascriptInterface
+        fun failed(reason: String): String {
+            reportDownload("Download failed: " + reason.take(160), ok = false)
+            return "ok"
+        }
+    }
+
+    private val lastDownloadAt = AtomicLong(0L)
+    /** Lo user agent della pagina, letto sul main thread: i download corrono su un thread loro. */
+    @Volatile
+    private var pageUserAgent: String = ""
+    private val downloadCount = AtomicInteger(0)
+
+    private fun reportDownload(message: String, ok: Boolean) {
+        Log.i(TAG, "download: $message")
+        try {
+            handler.post {
+                android.widget.Toast.makeText(
+                    appContext, message, if (ok) android.widget.Toast.LENGTH_SHORT
+                    else android.widget.Toast.LENGTH_LONG,
+                ).show()
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "download toast failed", e)
+        }
+    }
+
+    private fun safeDownloadName(raw: String, mime: String): String {
+        val cleaned = raw.substringAfterLast('/').substringBefore('?').trim()
+            .replace(Regex("""[\\/:*?"<>|\p{Cntrl}]"""), "_")
+            .take(80)
+        if (cleaned.isNotEmpty()) return cleaned
+        val ext = when {
+            mime.startsWith("image/") -> "." + mime.substringAfter("image/").substringBefore(';')
+            mime == "application/pdf" -> ".pdf"
+            else -> ""
+        }
+        return "kira-download-${System.currentTimeMillis()}$ext"
+    }
+
+    /** I byte che la pagina ha gia' in mano (`blob:`/`data:`): scritti e verificati. */
+    private fun savePageBytes(dataBase64: String, mime: String, name: String): String {
+        if (dataBase64.length > 40 * 1024 * 1024) {
+            reportDownload("Download refused: it is larger than 40 MB", ok = false)
+            return "too-big"
+        }
+        // Un tetto, perche' questa porta e' raggiungibile da qualunque frame.
+        val now = System.currentTimeMillis()
+        if (now - lastDownloadAt.get() > 30_000L) {
+            lastDownloadAt.set(now)
+            downloadCount.set(0)
+        }
+        if (downloadCount.incrementAndGet() > 5) {
+            reportDownload("Download refused: too many at once", ok = false)
+            return "rate-limited"
+        }
+        val bytes = try {
+            android.util.Base64.decode(dataBase64, android.util.Base64.DEFAULT)
+        } catch (e: Exception) {
+            reportDownload("Download failed: the page sent bytes I could not read", ok = false)
+            return "bad-base64"
+        }
+        if (bytes.isEmpty()) {
+            reportDownload("Download failed: the page sent an empty file", ok = false)
+            return "empty"
+        }
+        val isImage = bytes.size >= 8 && (
+            bytes[0] == 0x89.toByte() && bytes[1] == 0x50.toByte() ||
+                bytes[0] == 0xFF.toByte() && bytes[1] == 0xD8.toByte() ||
+                bytes[0] == 0x47.toByte() && bytes[1] == 0x49.toByte()
+            )
+        val realMime = if (mime.isNotBlank()) mime else if (isImage) "image/png" else "application/octet-stream"
+        return writeAndReport(bytes, realMime, safeDownloadName(name, realMime))
+    }
+
+    private fun writeAndReport(bytes: ByteArray, mime: String, name: String): String {
+        val tmp = File(appContext.cacheDir, "kira-dl-${System.nanoTime()}")
+        return try {
+            tmp.outputStream().use { it.write(bytes) }
+            val saved = KiraFilesBridge(appContext).export(tmp.absolutePath, name)
+            if (saved.startsWith("Error")) {
+                reportDownload("Download failed: " + saved.removePrefix("Error").trim().take(140), ok = false)
+                "failed"
+            } else {
+                val kb = (bytes.size / 1024).coerceAtLeast(1)
+                reportDownload("Saved to Pictures/Kira · $name · ${kb} KB", ok = true)
+                "ok"
+            }
+        } catch (e: Exception) {
+            reportDownload("Download failed: ${e.javaClass.simpleName}", ok = false)
+            "failed"
+        } finally {
+            tmp.delete()
+        }
+    }
+
     private fun capturePageDownload(url: String, disposition: String?, mime: String?) {
         Thread {
             val tmp = File(appContext.cacheDir, "kira-download-${System.nanoTime()}")
             try {
-                java.net.URL(url).openStream().use { input ->
-                    tmp.outputStream().use { out -> input.copyTo(out) }
+                // Con i cookie e lo user agent della pagina: senza, il server
+                // risponde 403 e il file non arriva (era il silenzio di prima).
+                val cookies = android.webkit.CookieManager.getInstance().getCookie(url) ?: ""
+                val ua = pageUserAgent
+                val conn = java.net.URL(url).openConnection() as java.net.HttpURLConnection
+                conn.connectTimeout = 15_000
+                conn.readTimeout = 30_000
+                conn.instanceFollowRedirects = true
+                if (cookies.isNotEmpty()) conn.setRequestProperty("Cookie", cookies)
+                if (ua.isNotEmpty()) conn.setRequestProperty("User-Agent", ua)
+                if (mime != null) conn.setRequestProperty("Accept", "$mime,*/*")
+                conn.inputStream.use { input -> tmp.outputStream().use { out -> input.copyTo(out) } }
+                val size = tmp.length()
+                if (size <= 0L) {
+                    reportDownload("Download failed: the server sent an empty file", ok = false)
+                    return@Thread
                 }
                 val name = downloadName(disposition, url, mime)
                 val saved = KiraFilesBridge(appContext).export(tmp.absolutePath, name)
-                Log.i(TAG, "Page download: $saved")
+                if (saved.startsWith("Error")) {
+                    reportDownload(
+                        "Download failed: " + saved.removePrefix("Error").trim().take(140), ok = false,
+                    )
+                } else {
+                    reportDownload(
+                        "Saved to Pictures/Kira · $name · ${(size / 1024).coerceAtLeast(1)} KB", ok = true,
+                    )
+                }
             } catch (e: Exception) {
-                Log.w(TAG, "Page download failed: ${e.javaClass.simpleName}", e)
+                reportDownload("Download failed: ${e.javaClass.simpleName}", ok = false)
             } finally {
                 tmp.delete()
             }
