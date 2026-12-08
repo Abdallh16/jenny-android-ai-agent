@@ -64,6 +64,7 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.max
+import kotlin.math.min
 
 /**
  * La mascotte flottante: Jenny sopra le altre app, un tap e le parli.
