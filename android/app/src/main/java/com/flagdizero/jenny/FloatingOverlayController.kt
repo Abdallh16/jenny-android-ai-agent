@@ -2917,6 +2917,7 @@ object FloatingOverlayController {
         if (flight == null) return
         flightMascotHidden = true
         column?.visibility = View.INVISIBLE
+    }
 
     /**
      * **Il lato lo decide il dito**, al rilascio.
