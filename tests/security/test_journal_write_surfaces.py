@@ -94,6 +94,15 @@ _NOT_JOURNALED: dict[str, str] = {
         "non scrive file: sceglie lo scope su cui lavorerà l'aiutante, che ha il suo registro"
     ),
     "agent/tools/ssh_jobs.py": "stato locale dei job SSH, non un file del lavoro",
+    "agent/tools/clipboard.py": (
+        "scrive solo il magazzino dei suoi appunti, dentro la cartella dati dell'app: "
+        "non e' un file del workspace, e il registro rimette quelli. Un appunto non e' "
+        "lavoro consegnato: l'annulla del turno non deve rimetterlo indietro"
+    ),
+    "agent/tools/browser.py": (
+        "oltre alla pagina scrive una copia del codice negli appunti suoi, nello stesso "
+        "magazzino dentro la cartella dati dell'app (v. agent/tools/clipboard.py)"
+    ),
     "agent/tools/visible_files.py": (
         "copia un file del workspace nella cartella Download/Kira del telefono, che sta "
         "fuori dalla radice: il registro rimette i file del workspace, e `touch` su un "
@@ -133,6 +142,13 @@ _OUTSIDE_UNDO: dict[str, tuple[str, str] | str] = {
     "agent/tools/spawn.py": "non scrive: il lavoro dell'aiutante sta nel suo registro",
     "agent/tools/ssh_jobs.py": ("agent/tools/ssh.py", "ssh_job"),
     "agent/tools/visible_files.py": ("agent/tools/visible_files.py", "save_to_phone_folder"),
+    "agent/tools/clipboard.py": (
+        "il magazzino degli appunti suoi sta nella cartella dati dell'app, fuori dal "
+        "workspace: non e' lavoro consegnato e non si annulla con un turno"
+    ),
+    "agent/tools/browser.py": (
+        "la copia negli appunti suoi segue la stessa regola (v. agent/tools/clipboard.py)"
+    ),
     "agent/tools/ssh_transport.py": ("agent/tools/ssh.py", "ssh_exec, ssh_job, ssh_transfer"),
     "apps/storage.py": ("agent/tools/app_actions.py", "use_app, le azioni che scrivono"),
     "apps/executor.py": ("agent/tools/app_actions.py", "use_app, le azioni che scrivono"),

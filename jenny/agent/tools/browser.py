@@ -43,7 +43,6 @@ from jenny.security.costly_words import (
     SENSITIVE_VERBS,
 )
 from jenny.security.subagent_policy import mark_untrusted
-from jenny.security.workspace_access import current_turn_is_readonly
 
 # Il proprietario della sessione di Jenny. Gli aiutanti usano il loro
 # ``subagent_lineage_id``, stabile anche quando ``subagent_send`` li riprende.
@@ -1258,16 +1257,18 @@ class BrowserCopyCodeTool(_BrowserToolBase):
         workspace = getattr(self, "_workspace", None)
         if not workspace or not isinstance(text, str) or not text.strip():
             return ""
-        if current_turn_is_readonly():
-            return ""
         from jenny.agent.tools.clipboard import ClipboardSaveTool, next_free_name
 
         title = (name or "").strip() or next_free_name(workspace, "code")
         result = await ClipboardSaveTool(workspace).execute(title=title, text=text, kind="code")
         if is_error_text(result):
-            # La copia sul telefono e' gia' riuscita: si dice solo che non e'
-            # stata tenuta, senza far passare per fallito quello che ha funzionato.
-            return f"It was too big to keep in your own clipboard ({str(result)[7:].strip()})."
+            # La copia sul telefono e' gia' riuscita: il silenzio qui non fa
+            # passare per fallito quello che ha funzionato. Un turno di sola
+            # lettura rifiuta da solo (e' ``clipboard_save`` a chiedere lo
+            # scope, non questo modulo), e una voce troppo grande non si tiene:
+            # in tutti e due i casi non c'e' niente da aggiungere a una copia
+            # che e' andata a buon fine.
+            return ""
         return f"It is also kept in your own clipboard as {title!r}, so it is still there next turn."
 
 

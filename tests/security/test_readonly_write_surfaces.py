@@ -161,6 +161,11 @@ _ASKS_FOR_ITSELF = {
     ),
     "agent/tools/cron.py": "scrive i job in state.sqlite, che non è un file dell'utente",
     "agent/tools/app_update.py": "installa un APK: non è una scrittura, è una sostituzione",
+    "agent/tools/clipboard.py": (
+        "il magazzino dei suoi appunti sta nella cartella dati dell'app, fuori dal "
+        "workspace: la destinazione la sceglie il codice, non un percorso, e in sola "
+        "lettura si rifiuta come ogni altra scrittura"
+    ),
     "agent/tools/page.py": (
         "una sezione, una pagina nuova o una divisione, su una pagina indicata per nome: "
         "non un percorso; ha il suo gate"
@@ -577,6 +582,13 @@ async def _probe_app_tool(root: Path, readonly: bool) -> str:
         assert not (root / "apps").exists(), "in sola lettura niente codice di app"
     return out
 
+async def _probe_clipboard(root: Path, readonly: bool) -> str:
+    from jenny.agent.tools.clipboard import ClipboardSaveTool
+
+    with _turn(root, readonly):
+        return str(await ClipboardSaveTool(root).execute(title="sonda", text="prova"))
+
+
 async def _probe_board(root: Path, readonly: bool) -> str:
     from jenny.agent.tools.board import BoardTool
     from jenny.agent.tools.context import bind_request_context, reset_request_context
@@ -736,6 +748,7 @@ _PROBES: dict[str, Probe] = {
     "agent/tools/chrome.py": _probe_chrome,
     "agent/tools/visible_files.py": _probe_visible_files,
     "agent/tools/home_files.py": _probe_home_files,
+    "agent/tools/clipboard.py": _probe_clipboard,
 }
 
 
