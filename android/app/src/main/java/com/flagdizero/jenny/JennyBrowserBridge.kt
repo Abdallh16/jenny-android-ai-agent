@@ -1351,6 +1351,19 @@ class JennyBrowserBridge(context: Context, slot: Int, private val persistent: Bo
         return ""
     }
 
+    /**
+     * Lo stato in JSON: `{"ok": true}` oppure `{"ok": false, "why": "..."}`.
+     *
+     * JSON e non una stringa nuda perche' il lato Python decodifica sempre un
+     * oggetto: una frase sciolta diventava «risposta indecifrabile dal ponte».
+     */
+    fun cdpStatus(): String = try {
+        val why = cdpReady()
+        JSONObject().put("ok", why.isEmpty()).put("why", why).toString()
+    } catch (e: Exception) {
+        JSONObject().put("ok", false).put("why", e.javaClass.simpleName).toString()
+    }
+
     /** Una chiamata CDP sola. Torna il `result` in JSON, o `{"error": …}`. */
     fun cdpCall(method: String, paramsJson: String, timeoutSeconds: Long = 20L): String {
         val why = cdpReady()
@@ -1369,7 +1382,14 @@ class JennyBrowserBridge(context: Context, slot: Int, private val persistent: Bo
         val why = cdpReady()
         if (why.isNotEmpty()) return BrowserCdp.errorJson(why)
         val conn = cdp ?: return BrowserCdp.errorJson("no devtools connection")
-        return conn.batch(callsJson, timeoutSeconds * 1000)
+        // Avvolto in un oggetto: Python decodifica un dict, e un array nudo
+        // diventava «risposta inattesa dal ponte».
+        val answers = conn.batch(callsJson, timeoutSeconds * 1000)
+        return try {
+            JSONObject().put("answers", JSONTokener(answers).nextValue()).toString()
+        } catch (e: Exception) {
+            BrowserCdp.errorJson("the batch answered with something unreadable")
+        }
     }
 
     /** L'indirizzo che i devtools dicono di avere davanti, o "". */

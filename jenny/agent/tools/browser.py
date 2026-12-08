@@ -80,6 +80,10 @@ class _Session:
         # Kotlin, ``jenny-browser-session`` o ``jenny-browser-session-<slot>``.
         self.slot: int | None = None
         self.last_use = 0.0
+        # La strada CDP (``browser_cdp``): gli elementi dell'ultima fotografia,
+        # con la loro scatola, e se i ref che il modello ha in mano sono i suoi.
+        self.cdp_elements: list[dict[str, Any]] = []
+        self.cdp_active = False
         self.idle_task: asyncio.Task[None] | None = None
         self.retired = False
         # La risposta di ``isIsolated`` per la sessione viva, con l'istanza a
@@ -1083,6 +1087,35 @@ class _BrowserToolBase(AndroidWebGateMixin, Tool):
         # costruiti dallo stesso ctx parlano alla stessa sessione.
         self.owner = owner
 
+    async def _cdp(self) -> Any:
+        """Il motore CDP, se questa WebView lo espone. Altrimenti ``None``, in silenzio.
+
+        Il silenzio e' una condizione del lavoro: su un telefono dove il socket
+        non c'e', il browser deve comportarsi esattamente come prima, senza un
+        messaggio e senza un errore. La ragione resta nel log.
+        """
+        cached = getattr(self, "_cdp_engine", "unset")
+        if cached != "unset":
+            return cached
+        status = await self._bridge("cdpStatus")
+        if status.get("unsupported") or not status.get("ok"):
+            logger.info("browser: CDP not available ({}), staying on the JS engine",
+                        status.get("why") or status.get("unsupported") or status.get("error") or "")
+            self._cdp_engine = None
+            return None
+        from jenny.agent.tools.browser_cdp import CdpEngine
+
+        async def call(method: str, params: dict[str, Any], timeout: float) -> dict[str, Any]:
+            return await self._bridge("cdpCall", method, json.dumps(params), int(timeout))
+
+        async def batch(calls: list[dict[str, Any]], timeout: float) -> list[Any]:
+            out = await self._bridge("cdpBatch", json.dumps(calls), int(timeout))
+            answers = out.get("answers")
+            return answers if isinstance(answers, list) else [out]
+
+        self._cdp_engine = CdpEngine(call, batch, timeout=float(self.timeout))
+        return self._cdp_engine
+
     @classmethod
     def create(cls, ctx: Any) -> Tool:
         return cls(ctx.android_context, ctx.config.android_web.browser, owner=owner_for(ctx))
@@ -1311,6 +1344,21 @@ class BrowserSnapshotTool(_BrowserToolBase):
 
     async def execute(self, mode: str = "diff", filter: str = "", **kwargs: Any) -> Any:
         mode = mode if mode in ("diff", "full") else "diff"
+        # La strada CDP, quando c'e': una lettura sola invece di uno script da
+        # 42 KB, e i ref che ne escono sono quelli che `browser_do` tocca con un
+        # dito vero. Se non risponde, si torna al motore JS senza dire niente.
+        cdp = await self._cdp()
+        if cdp is not None:
+            cdp_shot = await cdp.snapshot(self.max_snapshot_chars)
+            if not cdp_shot.get("error"):
+                self._session.cdp_active = True
+                self._session.cdp_elements = [
+                    e for e in (cdp_shot.get("elements") or []) if isinstance(e, dict)
+                ]
+                return _render_cdp_snapshot(cdp_shot, self._session)
+            logger.info("browser_snapshot: CDP read failed ({}), using the JS engine",
+                        cdp_shot.get("error"))
+            self._session.cdp_active = False
         shot = await self._bridge(
             "snapshot", mode, filter or "", self.max_snapshot_chars, self.timeout,
             self.engine,
@@ -1318,6 +1366,38 @@ class BrowserSnapshotTool(_BrowserToolBase):
         if shot.get("error"):
             return f"Error: {shot['error']}"
         return _render_snapshot(self._session, shot)
+
+
+def _render_cdp_snapshot(shot: dict[str, Any], session: _Session) -> str:
+    """La fotografia presa via CDP, nella stessa forma che il modello gia' conosce.
+
+    I ref sono i numeri dell'elenco, e restano validi finche' una fotografia
+    nuova non li rifa': l'indice vive nella sessione, come per il motore JS.
+    """
+    elements = shot.get("elements") or []
+    session.last_index = {}
+    lines = [f"{shot.get('title') or '(no title)'} — {shot.get('url') or ''}", ""]
+    for number, element in enumerate(elements, 1):
+        if not isinstance(element, dict):
+            continue
+        role = str(element.get("role") or "")
+        name = str(element.get("name") or "")
+        box = element.get("box") or [0, 0, 0, 0]
+        where = ""
+        if isinstance(box, list) and len(box) == 4:
+            where = f" [{box[2]}x{box[3]} at {box[0]},{box[1]}]"
+        disabled = " (disabled)" if element.get("disabled") else ""
+        lines.append(f'{number}. {role} "{name}"{disabled}{where}')
+        session.last_index[str(number)] = (role, name)
+    if not elements:
+        lines.append("(no controls on this page)")
+    text = str(shot.get("text") or "").strip()
+    if text:
+        lines.append("")
+        lines.append(text)
+    lines.append("")
+    lines.append("Act with browser_do: ref is the number above.")
+    return "\n".join(lines)
 
 
 _STEP = ObjectSchema(
@@ -1362,6 +1442,56 @@ class BrowserDoTool(_BrowserToolBase):
         "already returns the new page."
     )
 
+    async def _cdp_steps(self, cdp: Any, steps: list[dict[str, Any]]) -> str | None:
+        """I passi via CDP, o ``None`` se questa strada non li sa fare.
+
+        Solo ``click`` e ``type``: sono quelli per cui la strada vale (tocco
+        fidato, controllo di cosa c'e' sopra). Un ``select``, un ``press`` o uno
+        ``scroll`` tornano al motore JS, che li sa fare, e i ref diventano i suoi.
+        """
+        actions = {
+            str(step.get("action") or "").lower()
+            for step in steps if isinstance(step, dict)
+        }
+        if not actions or not actions <= {"click", "type"}:
+            return None
+        elements = self._session.cdp_elements
+        lines: list[str] = []
+        for number, step in enumerate(steps, 1):
+            if not isinstance(step, dict):
+                continue
+            action = str(step.get("action") or "").lower()
+            try:
+                index = int(str(step.get("ref") or "").strip()) - 1
+            except ValueError:
+                return None
+            if not 0 <= index < len(elements):
+                return (
+                    f"Error: {action} failed — there is no element {step.get('ref')} on this "
+                    "page any more. Take a fresh snapshot."
+                )
+            element = elements[index]
+            if action == "click":
+                outcome = await cdp.click(element)
+            else:
+                outcome = await cdp.type_text(element, str(step.get("text") or ""))
+            if not outcome.get("ok"):
+                why = outcome.get("error") or "the step did not run"
+                lines.append(f"  {number}. {action}: FAILED — {why}")
+                return f"Error: {action} failed — {why}\nsteps run:\n" + "\n".join(lines)
+            closed = outcome.get("closed")
+            lines.append(
+                f"  {number}. {action}: ok" + (f" (closed {closed} first)" if closed else ""),
+            )
+        header = "steps run:\n" + "\n".join(lines)
+        fresh = await cdp.snapshot(self.max_snapshot_chars)
+        if fresh.get("error"):
+            return header
+        self._session.cdp_elements = [
+            e for e in (fresh.get("elements") or []) if isinstance(e, dict)
+        ]
+        return header + "\n\n" + _render_cdp_snapshot(fresh, self._session)
+
     def outside_undo(self, params: dict[str, Any]) -> dict[str, str] | None:
         """Tocchi e testo su una pagina: un modulo inviato resta inviato."""
         steps = params.get("steps")
@@ -1380,6 +1510,14 @@ class BrowserDoTool(_BrowserToolBase):
             return "Error: no steps to run"
         if (refusal := _refuse_step(self._session, steps)) is not None:
             return f"Error: {refusal}"
+        # Se i ref in mano al modello sono quelli della fotografia CDP, i passi
+        # si eseguono li': e' l'unica strada in cui il tocco e' un tocco vero e
+        # in cui si guarda cosa c'e' **in quel punto** prima di premerlo.
+        cdp = await self._cdp()
+        if cdp is not None and self._session.cdp_active:
+            done = await self._cdp_steps(cdp, steps)
+            if done is not None:
+                return done
         payload = json.dumps(steps, ensure_ascii=False)
         # Passi e attesa della reazione in un attraversamento solo: il ciclo che
         # chiedeva `settle` ogni 150 ms costava fino a dieci giri di ponte per

@@ -1,0 +1,99 @@
+"""`browser_do` sulla strada CDP: ref numerici, tocco vero, e l'overlay detto.
+
+La fotografia presa via CDP numera gli elementi; `browser_do` tocca quelli, e
+quando qualcosa li copre lo dice invece di rispondere «ok».
+"""
+
+from __future__ import annotations
+
+from types import SimpleNamespace
+
+from jenny.agent.tools.browser import BrowserDoTool, _render_cdp_snapshot
+
+
+class FakeEngine:
+    def __init__(self, fail: bool = False) -> None:
+        self.fail = fail
+        self.clicked: list[dict] = []
+        self.typed: list[tuple[dict, str]] = []
+
+    async def click(self, element):
+        self.clicked.append(element)
+        if self.fail:
+            return {"ok": False, "error": "something else is on top of it (menu \"Menu\")"}
+        return {"ok": True, "closed": ""}
+
+    async def type_text(self, element, text):
+        self.typed.append((element, text))
+        return {"ok": True}
+
+    async def snapshot(self, max_chars=2000):
+        return {
+            "url": "https://aistudio.google.com/", "title": "AI Studio",
+            "elements": [{"role": "button", "name": "Run", "box": [1, 2, 30, 30]}],
+            "text": "page",
+        }
+
+
+def _tool(elements: list[dict]) -> SimpleNamespace:
+    return SimpleNamespace(
+        _session=SimpleNamespace(cdp_elements=elements, last_index={}),
+        max_snapshot_chars=2000,
+    )
+
+
+ELEMENTS = [
+    {"role": "button", "name": "Output settings", "box": [10, 10, 100, 40]},
+    {"role": "textbox", "name": "Prompt", "box": [0, 0, 300, 80]},
+]
+
+
+def test_the_snapshot_numbers_the_elements_and_remembers_them() -> None:
+    session = SimpleNamespace(last_index={})
+    text = _render_cdp_snapshot(
+        {"url": "u", "title": "t", "elements": ELEMENTS, "text": "hello"}, session,
+    )
+    assert '1. button "Output settings"' in text
+    assert '2. textbox "Prompt"' in text
+    assert session.last_index["1"] == ("button", "Output settings")
+
+
+async def test_a_click_goes_through_the_engine_by_number() -> None:
+    engine = FakeEngine()
+    tool = _tool(ELEMENTS)
+    out = await BrowserDoTool._cdp_steps(tool, engine, [{"action": "click", "ref": "1"}])
+    assert "1. click: ok" in out
+    assert engine.clicked[0]["name"] == "Output settings"
+
+
+async def test_a_covered_element_is_reported_not_retried() -> None:
+    engine = FakeEngine(fail=True)
+    tool = _tool(ELEMENTS)
+    out = await BrowserDoTool._cdp_steps(tool, engine, [{"action": "click", "ref": "1"}])
+    assert out.startswith("Error: click failed")
+    assert "on top of it" in out
+    assert len(engine.clicked) == 1  # una volta sola: niente ritentativi
+
+
+async def test_typing_touches_the_field_then_inserts() -> None:
+    engine = FakeEngine()
+    tool = _tool(ELEMENTS)
+    out = await BrowserDoTool._cdp_steps(
+        tool, engine, [{"action": "type", "ref": "2", "text": "hello"}],
+    )
+    assert "1. type: ok" in out
+    assert engine.typed[0][1] == "hello"
+
+
+async def test_a_ref_that_is_gone_says_so() -> None:
+    engine = FakeEngine()
+    tool = _tool(ELEMENTS)
+    out = await BrowserDoTool._cdp_steps(tool, engine, [{"action": "click", "ref": "9"}])
+    assert "no element 9" in out
+
+
+async def test_other_actions_stay_on_the_js_engine() -> None:
+    engine = FakeEngine()
+    tool = _tool(ELEMENTS)
+    out = await BrowserDoTool._cdp_steps(tool, engine, [{"action": "select", "ref": "1"}])
+    assert out is None

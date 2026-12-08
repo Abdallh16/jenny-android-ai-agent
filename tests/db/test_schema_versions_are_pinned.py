@@ -68,9 +68,9 @@ def test_no_schema_moved_and_none_was_added() -> None:
 
 
 def test_the_build_still_installs_over_and_under_the_previous_one() -> None:
-    """``versionCode`` 33: la build del round kira13 deve installarsi sopra la 32 che
+    """``versionCode`` 34: la build del round kira14 deve installarsi sopra la 33 che
     ha gia' sul telefono (l'updater pretende un codice strettamente maggiore, e
     una disinstallazione cancella il workspace). Lo alza solo
     ``scripts/release.py``, al rilascio successivo, insieme a questo numero."""
     gradle = (_REPO / "android" / "app" / "build.gradle.kts").read_text(encoding="utf-8")
-    assert re.search(r"^\s*versionCode = 33\s*$", gradle, re.MULTILINE)
+    assert re.search(r"^\s*versionCode = 34\s*$", gradle, re.MULTILINE)
