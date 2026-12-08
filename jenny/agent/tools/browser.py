@@ -16,6 +16,7 @@ from __future__ import annotations
 import asyncio
 import itertools
 import json
+import re
 import time
 from typing import Any
 
@@ -436,6 +437,28 @@ async def _watch_idle(session: _Session, idle_s: int) -> None:
                 del _SESSIONS[session.owner]
             return
 
+
+def _same_page(a: str, b: str) -> bool:
+    """Due indirizzi sono la stessa pagina?
+
+    Senza frammento e senza barra finale: `#main` e la barra in coda sono due
+    modi di scrivere la stessa pagina, e trattarli come indirizzi diversi
+    vorrebbe dire ricaricarla — cioe' il difetto che questa funzione evita.
+    Lo schema e il dominio contano, la porta no se e' quella di sempre.
+    """
+    def norm(raw: str) -> str:
+        text = (raw or "").strip()
+        if not text:
+            return ""
+        text = text.split("#", 1)[0]
+        text = re.sub(r"^http://", "https://", text, flags=re.I)
+        text = re.sub(r":(80|443)(?=/|$)", "", text)
+        if text.endswith("/") and len(text) > len("https://x/"):
+            text = text[:-1]
+        return text.lower()
+
+    left, right = norm(a), norm(b)
+    return bool(left) and left == right
 
 def _user_screen_open(session: _Session) -> bool:
     """La schermata del browser e' aperta su questa sessione?"""
@@ -1096,6 +1119,36 @@ class BrowserOpenTool(_BrowserToolBase):
         ok, err = await validate_url_target_async(url)
         if not ok:
             return f"Error: URL validation failed: {err}"
+
+        # **La pagina e' gia' aperta su quell'indirizzo?** Allora non si ricarica.
+        #
+        # Ricaricare butta via quel che la pagina aveva in mano — un'immagine
+        # appena generata (un `blob:` che vive solo li'), un modulo a meta', un
+        # risultato che si stava leggendo — e il modello, che l'indirizzo ce l'ha,
+        # ricomincia il giro da capo: «le ho detto di riprovare e ha rifatto tutto
+        # dall'inizio» (08/12/2026). Il follow-up deve continuare dalla pagina
+        # viva, non da una nuova.
+        # Solo se una sessione c'e' gia': senza, non c'e' niente da confrontare e
+        # la prima apertura resta una sola chiamata al ponte, come prima.
+        current = None
+        if _state(self.owner).instance is not None:
+            current = await self._bridge(
+                "snapshot", "full", filter or "", self.max_snapshot_chars, self.timeout,
+                self.engine,
+            )
+        if (
+            isinstance(current, dict) and not current.get("error")
+            and _same_page(str(current.get("url") or ""), url)
+        ):
+            text = _render_snapshot(self._session, current)
+            if await _session_isolated(self._session) is False:
+                text += f"\n\n{_NOT_ISOLATED_NOTICE}"
+            return (
+                "This page was already open at that address, so I did not reload it: "
+                "what it was holding (a generated result, a half-filled form) is still "
+                "there. The snapshot below is the live page. Continue from here.\n\n"
+                + text
+            )
 
         # L'unica chiamata che aspetta uno slot: le altre trovano la WebView
         # aperta da qui, o ne fanno una solo se uno slot e' libero subito.
