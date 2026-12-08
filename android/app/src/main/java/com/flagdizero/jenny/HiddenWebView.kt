@@ -27,12 +27,24 @@ object HiddenWebView {
             "(KHTML, like Gecko) Chrome/125.0.0.0 Mobile Safari/537.36"
 
     /**
-     * JS acceso, niente immagini né zoom, niente finestre aperte dagli script,
-     * mai contenuto misto; `GONE`. La console della pagina finisce in logcat
-     * sotto *tag*, con la sorgente se *logSource* (alla ricerca serve sapere da
-     * quale script viene un errore, al browser basta la riga).
+     * JS acceso, niente zoom, niente finestre aperte dagli script, mai contenuto
+     * misto; `GONE`. La console della pagina finisce in logcat sotto *tag*, con
+     * la sorgente se *logSource* (alla ricerca serve sapere da quale script
+     * viene un errore, al browser basta la riga).
+     *
+     * **Le immagini si accendono a parte** (`images`). Alla ricerca non
+     * servono — costa dati e tempo — ma alla sessione di browser si', e non per
+     * estetica: una pagina che *genera* un'immagine (Gemini, un editor) la tiene
+     * in un `blob:` dentro la pagina, e finche' il browser non la carica quel
+     * blob non esiste: `save_image` non ha niente da leggere e il download non
+     * parte (08/12/2026).
      */
-    fun create(context: Context, tag: String, logSource: Boolean = false): WebView =
+    fun create(
+        context: Context,
+        tag: String,
+        logSource: Boolean = false,
+        images: Boolean = false,
+    ): WebView =
         WebView(context).apply {
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
@@ -40,7 +52,11 @@ object HiddenWebView {
             settings.setSupportZoom(false)
             settings.builtInZoomControls = false
             settings.displayZoomControls = false
-            settings.loadsImagesAutomatically = false
+            settings.loadsImagesAutomatically = images
+            // I cookie di terze parti servono ai flussi di accesso (Google in
+            // testa): senza, la pagina si apre ma l'account non c'e', e il sito
+            // risponde «permesso negato» invece di mostrare la richiesta.
+            android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
             settings.mediaPlaybackRequiresUserGesture = true
             settings.javaScriptCanOpenWindowsAutomatically = false
             settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW

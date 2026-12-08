@@ -468,7 +468,7 @@ class JennyBrowserBridge(context: Context, slot: Int, private val persistent: Bo
 
     private fun ensureWebViewOnMain() {
         if (webView != null) return
-        val wv = HiddenWebView.create(appContext, TAG).apply {
+        val wv = HiddenWebView.create(appContext, TAG, images = true).apply {
             webViewClient = sessionClient()
         }
         // Incognito: cookie e storage separati dal barattolo globale che usa
