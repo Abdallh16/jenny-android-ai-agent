@@ -49,6 +49,53 @@ DEFAULT_GRACE_MS = 5 * 60 * 1000
 # lento, non di una pausa caffe'.
 BROWSER_ACTIVE_WINDOW_S = 30.0
 
+# Da quanto un turno o un aiutante deve tacere perche' il «sta lavorando»
+# smetta di essere vero.
+#
+# Il lucchetto di sessione dice che qualcuno **ha** la sessione, non che stia
+# ancora lavorando: un turno morto a meta' — il thread che non torna, il
+# processo che cede mentre lo tiene — lascia il lucchetto tenuto per sempre, e
+# niente lo ruota finche' non arriva un turno nuovo sulla stessa chiave. Su un
+# telefono che riapre l'app ogni giorno quel turno non arriva mai, e la
+# notifica diceva «sta lavorando» a vuoto per giorni (08/12/2026).
+#
+# Dieci minuti senza **nessun** segno di lavoro — nessun evento del runtime,
+# nessun frame mandato all'app — non sono una pausa: sono un turno che non c'e'
+# piu'. La soglia e' larga di proposito: una chiamata al modello lunga tace per
+# minuti, un costruttore di app per parecchi, e sbagliare da questo lato costa
+# solo una notifica ottimista.
+STALE_WORK_S = 600.0
+
+# L'orologio del lavoro vero, monotonic. ``None`` vuol dire «nessun segno
+# ancora»: senza prove non si conclude niente, e si crede al lucchetto come
+# prima. Non zero: su un processo appena avviato ``monotonic`` puo' essere
+# piccolo, e uno zero-sentinella si confonderebbe con un istante vero.
+_LAST_WORK: float | None = None
+
+
+def note_work(now: float | None = None) -> None:
+    """Segna che qualcosa si e' mosso **adesso**.
+
+    Chiamata dai due punti in cui passa tutto il lavoro: ogni evento del
+    runtime (``RuntimeEventBus``) e ogni frame che il gateway manda all'app
+    (``WebSocketSender._emit``). Un turno che parla, uno strumento che parte,
+    un delta che arriva: tutti lasciano un segno qui.
+    """
+    global _LAST_WORK
+    _LAST_WORK = time.monotonic() if now is None else now
+
+
+def work_silence_s(now: float | None = None) -> float | None:
+    """Secondi dall'ultimo segno di lavoro, o ``None`` se non ce n'e' mai stato."""
+    if _LAST_WORK is None:
+        return None
+    return (time.monotonic() if now is None else now) - _LAST_WORK
+
+
+def _stale_work() -> bool:
+    silence = work_silence_s()
+    return silence is not None and silence > STALE_WORK_S
+
 
 @dataclass(frozen=True)
 class IdleReport:
@@ -65,10 +112,20 @@ class IdleReport:
     next_due_ms: int | None
     reason: str
     code: str = "unknown"
+    # C'e' lavoro in corso **adesso**, o solo uno stato che lo dice?
+    #
+    # ``running`` resta la domanda prudente — «puo' scendere il processo?» — e
+    # vale anche per un lucchetto fermo da un giorno: spegnersi sotto un turno
+    # vero costa un turno, e sbagliare da quel lato non si perdona. ``working``
+    # e' la domanda della **notifica**, che invece deve dire la verita': un
+    # lucchetto senza segni di vita da dieci minuti non e' lavoro, e la
+    # notifica lo spegne mentre il processo resta su (08/12/2026).
+    working: bool | None = None
 
     def as_dict(self) -> dict[str, Any]:
         return {
             "running": self.running,
+            "working": self.running if self.working is None else self.working,
             "pendingInbound": self.pending_inbound,
             "nextDueMs": self.next_due_ms,
             "reason": self.reason,
@@ -256,16 +313,32 @@ def _measure(
     browser_sessions: int | None = None,
 ) -> IdleReport:
     """Il corpo di :func:`idle_report`, senza il ricordo dell'ultima misura."""
+    pending = _pending_inbound(bus)
     busy = _busy_sessions(agent)
     if busy:
+        if _stale_work() and not pending:
+            # Il lucchetto c'e', il lavoro no: v. ``STALE_WORK_S``. Il processo
+            # resta su (``running``), la notifica no (``working``).
+            return IdleReport(
+                True, 0, None,
+                "turno senza segni di vita: " + ", ".join(busy[:3]),
+                "busy_turn_stale", working=False,
+            )
         return IdleReport(
-            True, _pending_inbound(bus), None,
-            "turn in corso: " + ", ".join(busy[:3]), "busy_turn",
+            True, pending, None,
+            "turn in corso: " + ", ".join(busy[:3]), "busy_turn", working=True,
         )
 
     helpers = _live_helpers(agent)
     if helpers:
-        return IdleReport(True, _pending_inbound(bus), None, f"{helpers} aiutanti vivi", "helpers")
+        if _stale_work() and not pending:
+            return IdleReport(
+                True, 0, None,
+                f"{helpers} aiutanti senza segni di vita", "helpers_stale", working=False,
+            )
+        return IdleReport(
+            True, pending, None, f"{helpers} aiutanti vivi", "helpers", working=True,
+        )
 
     sessions = _browser_sessions() if browser_sessions is None else browser_sessions
     if sessions:
@@ -273,7 +346,6 @@ def _measure(
             True, _pending_inbound(bus), None, f"{sessions} sessioni di browser aperte", "browser",
         )
 
-    pending = _pending_inbound(bus)
     if pending:
         return IdleReport(True, pending, None, f"{pending} messaggi in coda", "inbound")
 

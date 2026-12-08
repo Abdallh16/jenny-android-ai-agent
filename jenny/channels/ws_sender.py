@@ -40,6 +40,7 @@ from jenny.channels.subagent_activity_wire import (
     window_payload,
 )
 from jenny.config.runtime_env import ws_send_timeout_s
+from jenny.runtime.lifecycle import note_work
 from jenny.runtime.notifier import notify_delivery
 
 # Timeout wall-clock per un singolo `connection.send()`. Modulo-level (non
@@ -134,6 +135,10 @@ class OutboundSenderMixin:
 
     async def _emit(self, conns: list[Any], body: Any, label: str) -> list[Any]:
         """Un frame JSON a *conns*; ritorna le connessioni da ritentare (:meth:`_fanout`)."""
+        # Un frame che parte e' la prova che qualcuno sta lavorando: e' questo,
+        # non il lucchetto, a tenere onesta la notifica (v.
+        # ``jenny.runtime.lifecycle.STALE_WORK_S``).
+        note_work()
         return await self._fanout(conns, json.dumps(body, ensure_ascii=False), label=f" {label} ")
 
     async def _broadcast(self, event: str, **fields: Any) -> None:

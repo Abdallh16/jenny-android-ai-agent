@@ -109,6 +109,17 @@ const WAVE = {
    braccio alzato mentre e' ancora mezza dietro il bordo non si vedrebbe. */
 const SLIDE_MS = 300;
 
+/* Da quanto un turno deve tacere perche' la mascotte lo consideri finito.
+
+   Il turno si chiude con un frame (`turn_end`, `goal_status: idle`), e la
+   mascotte accetta una reazione solo fuori da un turno (v. `_acceptMood`). Un
+   frame di chiusura perso — o un `turn_end` con l'id di un altro turno, che
+   `_trackedTurnMatches` scarta — la lasciava «in un turno» per sempre: da li'
+   in poi **nessuna** reazione passava piu', e restava solo il fumetto mentre si
+   scrive (08/12/2026). Cinque minuti senza un frame e' un turno che non c'e'
+   piu': un turno vero manda delta, progressi o quantomeno un `goal_status`. */
+const TURN_SILENCE_MS = 5 * 60 * 1000;
+
 export class JennyMascot {
   /**
    * @param {HTMLElement} host  dove vive lo sprite (`#app` in officina,
@@ -132,6 +143,10 @@ export class JennyMascot {
     this._labelNote = '';
     this._agentState = 'idle';
     this._turnActive = false;
+    // L'ultimo frame arrivato per il turno che sta seguendo, e il timer che
+    // chiude un turno rimasto appeso (v. `TURN_SILENCE_MS`).
+    this._lastFrameAt = 0;
+    this._silenceTimer = null;
     // Id del turno che sta animando (v. `_trackedTurnMatches`): la mascotte ne
     // segue uno alla volta, e un turno estraneo non glielo deve togliere.
     this._streamTurnId = null;
@@ -738,6 +753,7 @@ export class JennyMascot {
 
   _handleChatSent(detail) {
     if (this.mode !== 'chat') return;
+    this._noteFrame();
     const current = sessionManager.currentChatId;
     if (detail?.chat_id && current && detail.chat_id !== current) return;
     // Un invio a riposo apre un'attesa nuova: di un turno vecchio non si tiene
@@ -749,6 +765,7 @@ export class JennyMascot {
       this._streamTurnId = null;
     }
     this._turnActive = true;
+    this._armSilenceWatchdog();
     this._clearMood(); // sta ascoltando, non sta ancora reagendo
     if (!this.el.classList.contains('out')) return; // docked: niente pensa visibile
     this._setAgentState('thinking'); // _syncArt -> think
@@ -784,7 +801,40 @@ export class JennyMascot {
     this._turnActive = false;
     this._streamTurnId = null;
     this._runSeen = false;
+    this._disarmSilenceWatchdog();
     this._setAgentState('idle');
+  }
+
+  /* Un frame e' arrivato: il turno che segue e' vivo. */
+  _noteFrame() {
+    this._lastFrameAt = performance.now();
+    if (this._turnActive) this._armSilenceWatchdog();
+  }
+
+  _armSilenceWatchdog() {
+    this._disarmSilenceWatchdog();
+    this._silenceTimer = setTimeout(() => {
+      this._silenceTimer = null;
+      if (!this._turnActive) return;
+      if (performance.now() - this._lastFrameAt < TURN_SILENCE_MS) {
+        this._armSilenceWatchdog();
+        return;
+      }
+      // Nessun frame da troppo: quel turno non c'e' piu'. Si torna a riposo,
+      // e le reazioni ricominciano ad arrivare (v. `_acceptMood`).
+      this._forgetTurnState();
+    }, TURN_SILENCE_MS);
+    // In node (i test della WebUI) un timer appeso tiene vivo il processo fino
+    // alla sua scadenza: cinque minuti per un test che ne dura uno. Nel browser
+    // `setTimeout` ritorna un numero e non c'e' niente da staccare.
+    this._silenceTimer?.unref?.();
+  }
+
+  _disarmSilenceWatchdog() {
+    if (this._silenceTimer) {
+      clearTimeout(this._silenceTimer);
+      this._silenceTimer = null;
+    }
   }
 
   /* Un messaggio con del testo che risponde a un invio **senza** che sia
@@ -832,6 +882,7 @@ export class JennyMascot {
   }
 
   _handleChatStream(msg) {
+    this._noteFrame();
     const mine = this._trackedTurnMatches(msg);
     switch (msg.event) {
       case 'delta':
@@ -867,6 +918,7 @@ export class JennyMascot {
         if (msg.status === 'running') {
           this._turnActive = true;
           this._runSeen = true;
+          this._armSilenceWatchdog();
           this._setAgentState('thinking');
         } else if (msg.status === 'idle') {
           /* `idle` chiude il turno anche quando il suo `turn_end` non si e'

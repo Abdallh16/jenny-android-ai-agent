@@ -42,7 +42,13 @@ def test_the_stage_is_born_hidden() -> None:
 
 def test_the_flight_handoff_waits_for_the_stage_to_draw() -> None:
     """Il palco riparte da nascosto: spegnere lei «al giro dopo» poteva cadere
-    prima del suo primo fotogramma, e per un attimo non c'era nessuna Jenny."""
+    prima del suo primo fotogramma, e per un attimo non c'era nessuna Jenny.
+
+    Dal 08/12/2026 il palco non basta piu': il passaggio vuole anche un
+    fotogramma del volo consegnato (v. `maybeHideMascotForFlight` e
+    `test_mascot_flight_handoff_contract.py`). Qui si fissa che l'aggancio e'
+    ancora `afterStageDrawn`, non un `post` a tempo."""
     body = function_body(_code(), "startFlight")
-    assert "afterStageDrawn { if (flight != null) mascot.visibility = View.INVISIBLE }" in body
+    assert "afterStageDrawn {" in body
+    assert "maybeHideMascotForFlight()" in body
     assert "main.post { if (flight != null) mascot.visibility = View.INVISIBLE }" not in body

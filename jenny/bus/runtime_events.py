@@ -17,6 +17,7 @@ from typing import Any
 from loguru import logger
 
 from jenny.bus.events import InboundMessage
+from jenny.runtime.lifecycle import note_work
 
 
 @dataclass(frozen=True)
@@ -112,6 +113,9 @@ class RuntimeEventBus:
         return _unsubscribe
 
     async def publish(self, event: RuntimeEvent) -> None:
+        # Ogni evento del runtime e' lavoro che si muove: e' il segno che tiene
+        # onesta la notifica (v. ``jenny.runtime.lifecycle.STALE_WORK_S``).
+        note_work()
         for event_type, handler in list(self._handlers):
             if event_type is not None and not isinstance(event, event_type):
                 continue
@@ -123,6 +127,7 @@ class RuntimeEventBus:
                 logger.exception("runtime event handler failed for {}", type(event).__name__)
 
     def publish_nowait(self, event: RuntimeEvent) -> None:
+        note_work()
         try:
             loop = asyncio.get_running_loop()
         except RuntimeError:

@@ -558,6 +558,21 @@ object FloatingOverlayController {
 
     /** L'arte del volo, nel palco: l'unica cosa che ci si disegna. */
     private var flightArt: ImageView? = null
+
+    /** Fotogrammi consegnati al volo in corso, e le due condizioni perche' la
+     *  finestra di lei si possa spegnere.
+     *
+     * L'arte del volo vive nel palco, che da ferma e' `GONE`: il primo
+     * fotogramma del palco arriva solo dopo una relayout, e su un telefono
+     * lento la superficie della finestra si crea dopo. Spegnere lei «al giro
+     * dopo» poteva cadere **prima** che l'arte fosse davvero disegnata, e per
+     * un pezzo non c'era nessuna delle due: «cade e sparisce in un battito di
+     * ciglio» (08/12/2026). Adesso si spegne solo quando il palco **e** almeno
+     * un fotogramma del volo sono passati; se il palco non disegna mai, lei
+     * resta parcheggiata invece di sparire. */
+    private var flightFrames = 0
+    private var flightStageDrawn = false
+    private var flightMascotHidden = false
     private var mascotBody: ImageView? = null
     private var mascotFace: ImageView? = null
     private var scrim: View? = null
@@ -2793,13 +2808,30 @@ object FloatingOverlayController {
         art.rotation = 0f
         art.scaleX = 1f
         art.scaleY = 1f
-        art.setImageBitmap(sprite("jenny-hang"))
+        // Senza lo sprite non c'e' volo: si resta parcheggiati, mai un'arte
+        // vuota che si muove da sola (v. [sprite]).
+        val hang = sprite("jenny-hang")
+        if (hang == null) {
+            Log.i(TAG, "Flight skipped: the hang sprite is missing")
+            // Il palco era gia' stato svegliato qui sopra: torna a dormire, o
+            // resta una finestra a schermo intero che non disegna niente.
+            applyStage(STAGE_ASLEEP, WindowManager.LayoutParams.SOFT_INPUT_STATE_UNSPECIFIED)
+            return
+        }
+        art.setImageBitmap(hang)
         art.visibility = View.VISIBLE
+        flightFrames = 0
+        flightStageDrawn = false
+        flightMascotHidden = false
         // Il palco era nascosto (v. [applyStage]) e il suo primo fotogramma
         // arriva dopo una relayout: spegnere lei «al giro dopo» poteva cadere
         // prima, e per un fotogramma non c'era nessuna delle due. Si aspetta che
-        // il palco abbia disegnato davvero.
-        afterStageDrawn { if (flight != null) mascot.visibility = View.INVISIBLE }
+        // il palco abbia disegnato **e** che il volo abbia consegnato un
+        // fotogramma: v. [maybeHideMascotForFlight].
+        afterStageDrawn {
+            flightStageDrawn = true
+            maybeHideMascotForFlight()
+        }
 
         val width = screenWidth(ctx)
         val dockY = parkTop(ctx).toFloat() + size * FloatingFlight.PIVOT_Y
@@ -2864,8 +2896,27 @@ object FloatingOverlayController {
             FloatingFlight.Pose.WALK1 -> "jenny-walk1"
             FloatingFlight.Pose.WALK2 -> "jenny-walk2"
         }
-        art.setImageBitmap(sprite(name))
+        // **Mai un bitmap nullo su un'arte gia' a schermo.** `setImageBitmap(null)`
+        // svuota la vista: uno sprite mancante a meta' volo la faceva sparire
+        // per il resto del volo invece di lasciare l'ultimo fotogramma buono.
+        sprite(name)?.let { art.setImageBitmap(it) }
+        flightFrames++
+        maybeHideMascotForFlight()
     }
+
+    /** Spegne la finestra di lei **solo** quando l'arte del volo la sostituisce
+     *  davvero: il palco ha disegnato e il volo ha consegnato un fotogramma.
+     *
+     *  Chiamata da [drawFlight] (primo fotogramma) e da [afterStageDrawn]:
+     *  l'ordine fra le due non conta, la seconda che arriva fa il passaggio.
+     *  Se il palco non disegna mai — il sistema nasconde gli overlay, o la
+     *  superficie non si crea — lei resta parcheggiata e visibile. */
+    private fun maybeHideMascotForFlight() {
+        if (flightMascotHidden) return
+        if (!flightStageDrawn || flightFrames <= 0) return
+        if (flight == null) return
+        flightMascotHidden = true
+        column?.visibility = View.INVISIBLE
 
     /**
      * **Il lato lo decide il dito**, al rilascio.
@@ -2924,7 +2975,10 @@ object FloatingOverlayController {
                 applyStage(STAGE_ASLEEP, WindowManager.LayoutParams.SOFT_INPUT_STATE_UNSPECIFIED)
             }
         }
-        Log.i(TAG, "Pegman flight settled")
+        Log.i(TAG, "Pegman flight settled (frames=$flightFrames)")
+        flightFrames = 0
+        flightMascotHidden = false
+        flightStageDrawn = false
     }
 
     // ------------------------------------------------------------------ //
@@ -3047,7 +3101,10 @@ object FloatingOverlayController {
         val ctx = appContext ?: return null
         val target = mascotSize(ctx).coerceAtLeast(1)
         var sample = 1
-        while (SPRITE_PX / (sample * 2) >= target) sample *= 2
+        // Il tetto a 8 (768/8 = 96 px) e' anche la rete: senza, una taglia a
+        // schermo minuscola portava il ciclo fino a un bitmap di **un pixel**,
+        // cioe' un'arte invisibile — e la cache per nome+campione la teneva.
+        while (sample < 8 && SPRITE_PX / (sample * 2) >= target) sample *= 2
         return sprites.getOrPut("$name@$sample") {
             val file = File(ctx.filesDir, "workspace/ui/assets/$name.webp")
             if (!file.isFile) {
