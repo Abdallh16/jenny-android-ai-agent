@@ -214,6 +214,11 @@ _ASKS_FOR_ITSELF = {
 # perdoni: è la parte dell'inventario che dice *perché* la sola lettura non li
 # riguarda, e va riletta quando uno di questi cambia mestiere.
 _OUT_OF_SCOPE = {
+    "agent/tools/browser.py": (
+        "scrive solo `kira-log.txt` (quale motore ha girato, il motivo di un "
+        "ripiego): un registro di diagnostica che l'utente condivide, mai contenuto "
+        "suo, e non cambia nulla che l'utente possieda"
+    ),
     "agent/tools/filesystem.py": "è il cancello (`_resolve_write` → `_commit_write`)",
     "agent/tools/python_exec_builtins.py": "è il cancello (`_write_path`)",
     # T4.7. Il suo vero surface di scrittura non è citabile: sono i builtin
