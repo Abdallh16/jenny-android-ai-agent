@@ -1421,13 +1421,6 @@ class JennyBrowserBridge(context: Context, slot: Int, private val persistent: Bo
 
     // ------------------------------------------------------------ CDP
 
-    /**
-     * Il protocollo DevTools, se questa WebView lo espone.
-     *
-     * Torna "" quando la strada c'e', altrimenti la ragione concreta. Chi
-     * chiama non ritenta: se non c'e', si resta sul motore JS di sempre e
-     * l'utente non vede differenza.
-     */
     /** La lista dei target della WebView: la scelta la fa il lato Python. */
     fun cdpTargets(): String = try {
         val conn = BrowserCdp(log = { KiraLog.write(appContext, it) })
@@ -1469,6 +1462,13 @@ class JennyBrowserBridge(context: Context, slot: Int, private val persistent: Bo
         return ""
     }
 
+    /**
+     * Il protocollo DevTools, se questa WebView lo espone.
+     *
+     * Torna "" quando la strada c'e', altrimenti la ragione concreta. Chi
+     * chiama non ritenta: se non c'e', si resta sul motore JS di sempre e
+     * l'utente non vede differenza.
+     */
     fun cdpReady(): String {
         val existing = cdp
         if (existing != null && existing.isAlive()) return ""
