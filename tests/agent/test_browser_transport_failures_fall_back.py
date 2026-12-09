@@ -30,13 +30,19 @@ def test_transport_errors_are_recognised_and_page_errors_are_not() -> None:
     assert b._cdp_transport_error({"error": "Cannot find context with specified id"}) is None
 
 
-def test_there_is_no_second_engine_to_fall_back_to() -> None:
-    """Round kira16: un motore solo. Il ripiego silenzioso non deve tornare."""
-    src = open(b.__file__, encoding="utf-8").read()
-    assert "_js_after_cdp_loss" not in src
-    assert "actThenSettle" not in src
-    assert "engine=js" not in src
-    assert "_engine_unavailable" in src
+def test_the_fallback_is_announced_once_and_in_plain_words() -> None:
+    """Round kira16: il ripiego si dice, una volta, senza parole del trasporto."""
+
+    class Session:
+        pass
+
+    session = Session()
+    first = b._fallback_notice(session, "the devtools socket is not there", None)
+    second = b._fallback_notice(session, "the devtools socket is not there", None)
+    assert first and "backup engine" in first
+    assert second == ""
+    for word in ("devtools", "websocket", "socket", "undecodable", "Chrome"):
+        assert word not in first
 
 
 def test_the_log_records_the_first_bytes(tmp_path) -> None:
