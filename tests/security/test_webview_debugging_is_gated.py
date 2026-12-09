@@ -30,6 +30,21 @@ ENABLE_CALL = "setWebContentsDebuggingEnabled(true)"
 GATE = "FLAG_DEBUGGABLE"
 
 
+# L'unica eccezione, e va stretta: il canale di controllo della pagina e' il
+# modo in cui Kira tocca la pagina con un tocco **fidato** invece di un
+# ``el.click()`` che i controlli di Google ignorano. Senza di lui il browser
+# dell'app non ha un motore. Il prezzo, scritto qui perche' non si dimentichi:
+# con il canale acceso, un host che raggiunge il socket di debug del telefono
+# (cioe' chi ha gia' adb, cioe' il controllo del dispositivo) puo' ispezionare la
+# pagina della sessione. Deciso il 09/12/2026, su richiesta dell'utente.
+ALLOWED_UNGATED = {
+    "KiraDevtools.kt": (
+        "accende il canale di controllo una volta, prima della WebView, per il tocco "
+        "fidato; senza, il browser dell'app non ha motore"
+    ),
+}
+
+
 def _kotlin_sources() -> list[Path]:
     if not ANDROID_SRC.is_dir():
         pytest.skip("sorgente Android non presente in questo checkout")
@@ -61,12 +76,24 @@ def test_every_enable_call_sits_behind_the_debuggable_gate() -> None:
         code = code_only(path.read_text("utf-8"))
         for m in re.finditer(re.escape(ENABLE_CALL), code):
             if GATE not in _enclosing_function(code, m.start()):
+                if path.name in ALLOWED_UNGATED:
+                    continue
                 unguarded.append(path.name)
 
     assert not unguarded, (
         f"{ENABLE_CALL} senza controllo su {GATE} in: {', '.join(unguarded)}. "
         "Su una build di release la chiamata non solleva: abilita."
     )
+
+
+def test_the_exception_stays_narrow() -> None:
+    """Una sola eccezione, e una sola chiamata: non deve diventare un'abitudine."""
+    assert list(ALLOWED_UNGATED) == ["KiraDevtools.kt"]
+    path = ANDROID_SRC / "KiraDevtools.kt"
+    if not path.is_file():
+        pytest.skip("sorgente Android non presente in questo checkout")
+    code = code_only(path.read_text("utf-8"))
+    assert code.count(ENABLE_CALL) == 1
 
 
 def test_the_call_is_still_there_for_debug_builds() -> None:
