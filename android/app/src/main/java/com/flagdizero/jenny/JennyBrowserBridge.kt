@@ -1348,8 +1348,9 @@ class JennyBrowserBridge(context: Context, slot: Int, private val persistent: Bo
     fun cdpReady(): String {
         val existing = cdp
         if (existing != null && existing.isAlive()) return ""
-        val fresh = BrowserCdp()
+        val fresh = BrowserCdp(log = { KiraLog.write(appContext, it) })
         val why = fresh.connect()
+        KiraLog.write(appContext, "cdp connect: " + (if (why.isEmpty()) "ok" else why))
         if (why.isNotEmpty()) {
             fresh.close()
             return why

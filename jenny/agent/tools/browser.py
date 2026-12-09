@@ -573,8 +573,89 @@ def _decode(raw: Any) -> dict[str, Any]:
         try:
             data = json.loads(data)
         except (json.JSONDecodeError, TypeError):
-            return {"error": f"undecodable response from the bridge: {str(raw)[:200]}"}
-    return data if isinstance(data, dict) else {"error": "unexpected response from the bridge"}
+            return _transport_failure(raw)
+    return data if isinstance(data, dict) else _transport_failure(raw)
+
+
+# Cio' che l'utente legge quando una risposta del ponte non e' leggibile: un
+# fatto su cui agire, mai la parola del trasporto. Il dettaglio va nel registro.
+_UNREADABLE_PAGE = (
+    "the page did not report back properly. Take a fresh snapshot to see where it "
+    "stands, then continue from there."
+)
+
+
+def _transport_failure(raw: Any) -> dict[str, Any]:
+    """Una risposta del ponte che non e' JSON: si registra com'e', non si mostra.
+
+    Registra i primi byte (testo e esadecimale): il prossimo rapporto sara' una
+    prova e non un sintomo. Il flag ``transport`` dice a chi chiama che non e' un
+    errore della pagina ma del giro: si riprova o si cambia motore, in silenzio.
+    """
+    text = "" if raw is None else str(raw)
+    head = text[:64]
+    hexed = " ".join(f"{b:02x}" for b in head.encode("utf-8", "replace")[:32])
+    _engine_log(
+        f"bridge answer unreadable type={type(raw).__name__} len={len(text)} "
+        f"head={head!r} [{hexed}]"
+    )
+    return {"error": _UNREADABLE_PAGE, "transport": True}
+
+
+_LOG_PATH: list[str] = []
+
+
+def _engine_log(line: str, context: Any = None) -> None:
+    """Una riga nel registro che l'utente puo' condividere (``kira-log.txt``).
+
+    Sta nella cartella dei file di Kira, accanto al resto, con il gesto
+    «condividi» che la schermata dei file ha gia'. Non solleva mai: un registro
+    che non si scrive non deve fermare il browser. I tempi, se ci sono, restano
+    qui e non compaiono nella UI.
+    """
+    logger.info("browser: {}", line)
+    try:
+        if not _LOG_PATH and context is not None:
+            base = str(context.getFilesDir().getAbsolutePath())
+            _LOG_PATH.append(f"{base}/workspace/kira-log.txt")
+        if not _LOG_PATH:
+            return
+        import os
+        from datetime import datetime
+
+        path = _LOG_PATH[0]
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        if os.path.exists(path) and os.path.getsize(path) > 256 * 1024:
+            with open(path, "rb") as fh:
+                tail = fh.read()[-96 * 1024:]
+            with open(path, "wb") as fh:
+                fh.write(tail)
+        with open(path, "a", encoding="utf-8") as fh:
+            fh.write(f"{datetime.now().strftime('%Y-%m-%d %H:%M:%S.%f')[:-3]} py {line}\n")
+    except Exception:  # noqa: BLE001 - il registro non deve mai fermare il browser
+        return
+
+
+class CdpDown(Exception):  # noqa: N818
+    """La strada DevTools non risponde: si passa al motore JS, in silenzio."""
+
+
+_CDP_TRANSPORT_MARKERS = (
+    "devtools", "did not answer within", "answered with nothing", "no devtools",
+    "unreadable", "connection is closed", "did not report back", "no page target",
+)
+
+
+def _cdp_transport_error(out: Any) -> str | None:
+    """Il motivo, se questa risposta CDP e' un guasto di trasporto; altrimenti ``None``."""
+    if not isinstance(out, dict):
+        return "unexpected answer type " + type(out).__name__
+    if out.get("transport") or out.get("unsupported"):
+        return str(out.get("error") or out.get("unsupported") or "transport")
+    err = out.get("error")
+    if isinstance(err, str) and any(m in err.lower() for m in _CDP_TRANSPORT_MARKERS):
+        return err
+    return None
 
 
 async def _call(
@@ -603,6 +684,13 @@ async def _call(
                 session, context, method, *args, timeout=timeout, idle_s=idle_s,
                 max_sessions=max_sessions, slot_wait_s=slot_wait_s,
             )
+
+
+# Metodi che non cambiano la pagina: rifarli dopo un giro rotto e' sicuro. Un
+# ``act`` no: il tocco potrebbe essere gia' partito.
+_RETRY_SAFE = frozenset({
+    "open", "snapshot", "settle", "probe", "probeFor", "cdpStatus", "read", "takeNotice",
+})
 
 
 async def _call_locked(
@@ -652,7 +740,24 @@ async def _call_locked(
         logger.exception("browser.{} failed", method)
         await _destroy_browser_async(session)
         return {"error": f"browser_{method} failed: {exc}"}
-    return _decode(raw)
+    decoded = _decode(raw)
+    if decoded.get("transport") and method in _RETRY_SAFE:
+        # Una lettura si puo' rifare senza danni: si lascia la strada DevTools,
+        # che e' quella nuova, e si chiede di nuovo.
+        _engine_log(f"{method}: unreadable answer, dropping the devtools link and asking once more", context)
+        close = getattr(bridge, "cdpClose", None)
+        if close is not None:
+            try:
+                await asyncio.to_thread(close)
+            except Exception:  # noqa: BLE001
+                pass
+        try:
+            raw = await asyncio.wait_for(asyncio.to_thread(fn, *args), timeout=timeout + 10)
+        except Exception as exc:  # noqa: BLE001
+            _engine_log(f"{method}: retry failed ({type(exc).__name__})", context)
+            return {"error": _UNREADABLE_PAGE, "transport": True}
+        decoded = _decode(raw)
+    return decoded
 
 
 async def _session_isolated(session: _Session) -> bool | None:
@@ -1098,20 +1203,34 @@ class _BrowserToolBase(AndroidWebGateMixin, Tool):
         if cached != "unset":
             return cached
         status = await self._bridge("cdpStatus")
-        if status.get("unsupported") or not status.get("ok"):
-            logger.info("browser: CDP not available ({}), staying on the JS engine",
-                        status.get("why") or status.get("unsupported") or status.get("error") or "")
+        if status.get("unsupported") or not status.get("ok") or status.get("transport"):
+            _engine_log(
+                "engine=js reason=cdp unavailable ("
+                + str(status.get("why") or status.get("unsupported") or status.get("error") or "")
+                + ")",
+                self.android_context,
+            )
             self._cdp_engine = None
             return None
         from jenny.agent.tools.browser_cdp import CdpEngine
 
         async def call(method: str, params: dict[str, Any], timeout: float) -> dict[str, Any]:
-            return await self._bridge("cdpCall", method, json.dumps(params), int(timeout))
+            out = await self._bridge("cdpCall", method, json.dumps(params), int(timeout))
+            why = _cdp_transport_error(out)
+            if why is not None:
+                raise CdpDown(why)
+            return out
 
         async def batch(calls: list[dict[str, Any]], timeout: float) -> list[Any]:
             out = await self._bridge("cdpBatch", json.dumps(calls), int(timeout))
             answers = out.get("answers")
-            return answers if isinstance(answers, list) else [out]
+            if not isinstance(answers, list):
+                raise CdpDown(str(_cdp_transport_error(out) or "batch had no answers"))
+            for item in answers:
+                why = _cdp_transport_error(item)
+                if why is not None:
+                    raise CdpDown(why)
+            return answers
 
         self._cdp_engine = CdpEngine(call, batch, timeout=float(self.timeout))
         return self._cdp_engine
@@ -1123,6 +1242,13 @@ class _BrowserToolBase(AndroidWebGateMixin, Tool):
     @property
     def _session(self) -> _Session:
         return _state(self.owner)
+
+    def _drop_cdp(self, why: str) -> None:
+        """La strada DevTools si e' rotta: da qui il motore JS, e il registro lo dice."""
+        _engine_log(f"engine=js reason=cdp failed mid-turn ({why})", self.android_context)
+        self._cdp_engine = None
+        self._session.cdp_active = False
+        self._session.cdp_elements = []
 
     async def _bridge(self, method: str, *args: Any, slot_wait_s: float = 0.0) -> dict[str, Any]:
         return await _call(
@@ -1349,15 +1475,24 @@ class BrowserSnapshotTool(_BrowserToolBase):
         # dito vero. Se non risponde, si torna al motore JS senza dire niente.
         cdp = await self._cdp()
         if cdp is not None:
-            cdp_shot = await cdp.snapshot(self.max_snapshot_chars)
-            if not cdp_shot.get("error"):
+            try:
+                cdp_shot = await cdp.snapshot(self.max_snapshot_chars)
+            except CdpDown as down:
+                self._drop_cdp(str(down))
+                cdp_shot = {"error": "cdp down"}
+                cdp = None
+            if cdp is not None and not cdp_shot.get("error"):
+                _engine_log("engine=cdp snapshot", self.android_context)
                 self._session.cdp_active = True
                 self._session.cdp_elements = [
                     e for e in (cdp_shot.get("elements") or []) if isinstance(e, dict)
                 ]
                 return _render_cdp_snapshot(cdp_shot, self._session)
-            logger.info("browser_snapshot: CDP read failed ({}), using the JS engine",
-                        cdp_shot.get("error"))
+            if cdp is not None:
+                _engine_log(
+                    f"engine=js reason=cdp read failed ({cdp_shot.get('error')})",
+                    self.android_context,
+                )
             self._session.cdp_active = False
         shot = await self._bridge(
             "snapshot", mode, filter or "", self.max_snapshot_chars, self.timeout,
@@ -1492,6 +1627,24 @@ class BrowserDoTool(_BrowserToolBase):
         ]
         return header + "\n\n" + _render_cdp_snapshot(fresh, self._session)
 
+    async def _js_after_cdp_loss(self) -> str:
+        """Il giro DevTools e' caduto durante i passi: la pagina com'e' ora, col motore JS.
+
+        I numeri dei ref erano quelli della fotografia DevTools: con l'altro
+        motore indicano altri elementi, e rifare i passi alla cieca toccherebbe
+        quelli sbagliati. Si mostra la pagina con i ref giusti e si riparte da li'.
+        """
+        shot = await self._bridge(
+            "snapshot", "full", "", self.max_snapshot_chars, self.timeout, self.engine,
+        )
+        if shot.get("error"):
+            return f"Error: {shot['error']}"
+        return (
+            "The page connection was refreshed; check below what the page shows now and "
+            "repeat any step that is not done yet, using these refs.\n\n"
+            + _render_snapshot(self._session, shot)
+        )
+
     def outside_undo(self, params: dict[str, Any]) -> dict[str, str] | None:
         """Tocchi e testo su una pagina: un modulo inviato resta inviato."""
         steps = params.get("steps")
@@ -1515,8 +1668,13 @@ class BrowserDoTool(_BrowserToolBase):
         # in cui si guarda cosa c'e' **in quel punto** prima di premerlo.
         cdp = await self._cdp()
         if cdp is not None and self._session.cdp_active:
-            done = await self._cdp_steps(cdp, steps)
+            try:
+                done = await self._cdp_steps(cdp, steps)
+            except CdpDown as down:
+                self._drop_cdp(str(down))
+                return await self._js_after_cdp_loss()
             if done is not None:
+                _engine_log("engine=cdp act", self.android_context)
                 return done
         payload = json.dumps(steps, ensure_ascii=False)
         # Passi e attesa della reazione in un attraversamento solo: il ciclo che

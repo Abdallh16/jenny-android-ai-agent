@@ -37,6 +37,7 @@ import java.util.concurrent.atomic.AtomicInteger
  */
 class BrowserCdp(
     private val socketName: String = "webview_devtools_remote_" + Process.myPid(),
+    private val log: (String) -> Unit = {},
 ) {
     private var socket: LocalSocket? = null
     private var input: InputStream? = null
@@ -118,24 +119,30 @@ class BrowserCdp(
             return errorJson("batch is not a JSON array: ${e.message}")
         }
         val ids = ArrayList<Int>(calls.length())
-        val builder = StringBuilder()
+        val payloads = ArrayList<String>(calls.length())
         for (i in 0 until calls.length()) {
             val call = calls.optJSONObject(i) ?: continue
             val id = nextId.getAndIncrement()
             ids.add(id)
             pending[id] = CountDownLatch(1)
-            builder.append(
+            payloads.add(
                 JSONObject()
                     .put("id", id)
                     .put("method", call.optString("method"))
                     .put("params", call.optJSONObject("params") ?: JSONObject())
                     .toString(),
-            ).append('\n')
+            )
         }
         if (ids.isEmpty()) return errorJson("batch had no calls")
-        if (!sendText(builder.toString().trimEnd())) {
-            ids.forEach { pending.remove(it) }
-            return errorJson("the devtools connection is closed")
+        // Un messaggio CDP per frame WebSocket: Chromium legge il testo di un
+        // frame come UN documento JSON, e piu' oggetti separati da un a-capo
+        // non lo sono. Prima partivano tutti in un frame solo; ora uno ciascuno,
+        // di fila, e le risposte si aspettano insieme.
+        for (payload in payloads) {
+            if (!sendText(payload)) {
+                ids.forEach { pending.remove(it) }
+                return errorJson("the devtools connection is closed")
+            }
         }
         val deadline = System.currentTimeMillis() + timeoutMs
         val out = StringBuilder("[")
@@ -181,15 +188,16 @@ class BrowserCdp(
     private fun httpGet(path: String, timeoutMs: Long): String {
         val local = open(socketName, timeoutMs)
         try {
-            local.outputStream.use { out ->
-                out.write(
-                    ("GET $path HTTP/1.1\r\n" +
-                        "Host: localhost\r\n" +
-                        "Accept: application/json\r\n" +
-                        "Connection: close\r\n\r\n").toByteArray()
-                )
-                out.flush()
-            }
+            // Non si chiude lo stream di uscita: su LocalSocket chiude l'intero
+            // socket, e la risposta non si legge piu'. Si chiude in `finally`.
+            val out = local.outputStream
+            out.write(
+                ("GET $path HTTP/1.1\r\n" +
+                    "Host: localhost\r\n" +
+                    "Accept: application/json\r\n" +
+                    "Connection: close\r\n\r\n").toByteArray()
+            )
+            out.flush()
             return readAll(local.inputStream, timeoutMs)
         } finally {
             try {
@@ -247,9 +255,14 @@ class BrowserCdp(
         outStream.flush()
         val head = readHeaders(inStream)
         if (!head.startsWith("HTTP/1.1 101")) {
+            log("cdp handshake refused head=${headOf(head)}")
             local.close()
             return "the devtools websocket refused the handshake: ${head.take(120)}"
         }
+        // L'attesa breve serviva alla stretta di mano. Il lettore resta fermo su
+        // `read()` finche' arriva un frame: con quel timeout, dopo quattro secondi
+        // di quiete lanciava SocketTimeoutException e chiudeva la connessione.
+        local.soTimeout = 0
         socket = local
         input = inStream
         output = outStream
@@ -279,6 +292,7 @@ class BrowserCdp(
             }
         } catch (e: Exception) {
             Log.d(TAG, "reader stopped: ${e.message}")
+            log("cdp reader stopped: ${e.javaClass.simpleName}: ${e.message}")
         }
         alive = false
     }
@@ -287,6 +301,7 @@ class BrowserCdp(
         val json = try {
             JSONObject(message)
         } catch (e: Exception) {
+            log("cdp frame not JSON len=${message.length} head=${headOf(message)}")
             return
         }
         val id = json.optInt("id", -1)
@@ -376,6 +391,15 @@ class BrowserCdp(
             }
             if (fin) return body.toString("UTF-8")
         }
+    }
+
+    /** I primi byte di un frame, in testo e in esadecimale, per il registro. */
+    private fun headOf(text: String): String {
+        val bytes = text.toByteArray(Charsets.UTF_8).take(48)
+        val hex = bytes.joinToString(" ") { "%02x".format(it) }
+        val txt = String(bytes.toByteArray(), Charsets.UTF_8)
+            .replace(Regex("[^\\x20-\\x7E]"), ".")
+        return "\"$txt\" [$hex]"
     }
 
     private fun base64(bytes: ByteArray): String =

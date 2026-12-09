@@ -827,6 +827,40 @@
             // spento lo si dice **prima**, con la ragione, invece di rispondere
             // "ok" a un click che non e' arrivato a destinazione.
             var why = blockingReason(el);
+            // Il velo si tratta come fa la strada DevTools: si tocca cio' che sta
+            // sopra (un backdrop si chiude cosi'), si rimette il controllo e,
+            // se non basta, Esc. Del tocco vero questa strada non e' capace:
+            // `click()` da script e' un evento non fidato, ed e' l'unica cosa
+            // che qui manca rispetto a DevTools.
+            if (why && why.indexOf('something else is on top of it') === 0 && a === 'click') {
+              var rr = el.getBoundingClientRect();
+              var covering = null;
+              try {
+                covering = document.elementFromPoint(
+                  Math.min(Math.max(rr.left + rr.width / 2, 0), (window.innerWidth || 360) - 1),
+                  Math.min(Math.max(rr.top + rr.height / 2, 0), (window.innerHeight || 800) - 1));
+              } catch (e) { covering = null; }
+              if (covering && covering !== el) {
+                var coverRole = roleOf(covering) || covering.tagName.toLowerCase();
+                try { covering.click(); } catch (e) { /* il velo non risponde */ }
+                var again = blockingReason(el);
+                if (again) {
+                  try {
+                    ['keydown', 'keyup'].forEach(function (t) {
+                      document.dispatchEvent(new KeyboardEvent(t, { key: 'Escape', keyCode: 27, bubbles: true }));
+                    });
+                  } catch (e) { /* niente Esc */ }
+                  again = blockingReason(el);
+                }
+                if (!again) {
+                  why = '';
+                  r.closed = coverRole;
+                } else {
+                  why = again + ' (closing it did not bring the control back yet: take a fresh ' +
+                    'snapshot, the overlay may still be animating or wants a choice)';
+                }
+              }
+            }
             if (why) {
               r.error = 'cannot ' + a + ' this element: ' + why +
                 '. Take a fresh snapshot and look for what is covering it, or close the overlay first.';
