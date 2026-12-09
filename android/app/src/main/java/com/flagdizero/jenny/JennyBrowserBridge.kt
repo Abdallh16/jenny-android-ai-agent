@@ -71,6 +71,10 @@ class JennyBrowserBridge(context: Context, slot: Int, private val persistent: Bo
 
     companion object {
         private const val TAG = "JennyBrowser"
+
+        /** Detto quando non c'e' nessuna pagina su cui lavorare. */
+        private const val NO_PAGE =
+            "no page is open in Kira's browser: open the address first, then try again"
         private const val DEFAULT_TIMEOUT_SECONDS = 30L
         // Motore di pagina: `v2` e' quello nuovo (shadow DOM, attese, verifica
         // del testo, cancello sull'azione); `v1` rifa' il motore di prima.

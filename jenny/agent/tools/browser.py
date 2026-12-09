@@ -669,6 +669,11 @@ def _fallback_notice(session: Any, why: str, context: Any) -> str:
     return _FALLBACK_NOTICE
 
 
+def _with_note(note: str) -> str:
+    """La riga del ripiego va **dopo** il risultato: un errore resta la prima cosa."""
+    return ("\n\n" + note.strip()) if note else ""
+
+
 def _engine_unavailable() -> str:
     """Cosa legge lui quando il motore della pagina non risponde.
 
@@ -1559,8 +1564,8 @@ class BrowserSnapshotTool(_BrowserToolBase):
             self.engine,
         )
         if shot.get("error"):
-            return note + f"Error: {shot['error']}"
-        return note + _render_snapshot(self._session, shot)
+            return f"Error: {shot['error']}" + _with_note(note)
+        return _render_snapshot(self._session, shot) + _with_note(note)
 
 
 def _render_cdp_snapshot(shot: dict[str, Any], session: _Session) -> str:
@@ -1713,19 +1718,19 @@ class BrowserDoTool(_BrowserToolBase):
             hard = getattr(self, "_cdp_hard_error", None)
             if hard:
                 return f"Error: {hard}"
-            note = _fallback_notice(
+            fallback_note = _fallback_notice(
                 self._session, str(getattr(self, "_cdp_reason", "") or "no engine"), self.android_context,
             )
         else:
-            note = ""
+            fallback_note = ""
         if cdp is not None and self._session.cdp_active:
             try:
                 done = await self._cdp_steps(cdp, steps)
             except CdpDown as down:
                 self._drop_cdp(str(down))
-                return _fallback_notice(
-                    self._session, str(down), self.android_context,
-                ) + await self._js_after_cdp_loss()
+                return await self._js_after_cdp_loss() + _with_note(
+                    _fallback_notice(self._session, str(down), self.android_context),
+                )
             if done is not None:
                 return done
         payload = json.dumps(steps, ensure_ascii=False)
@@ -1753,7 +1758,7 @@ class BrowserDoTool(_BrowserToolBase):
             reacted = None
             step_ms = 0
         if out.get("error"):
-            return f"Error: {out['error']}"
+            return f"Error: {out['error']}" + _with_note(fallback_note)
         results = out.get("results") or []
         nav_hint = bool(out.get("navHint"))
         notes: list[str] = []
@@ -1818,8 +1823,8 @@ class BrowserDoTool(_BrowserToolBase):
             "snapshot", "diff", "", self.max_snapshot_chars, self.timeout, self.engine,
         )
         if shot.get("error"):
-            return f"{header}\n\n(snapshot unavailable: {shot['error']})"
-        return f"{header}\n\n{_render_snapshot(self._session, shot)}"
+            return f"{header}\n\n(snapshot unavailable: {shot['error']})" + _with_note(fallback_note)
+        return f"{header}\n\n{_render_snapshot(self._session, shot)}" + _with_note(fallback_note)
 
 
 @tool_parameters(
