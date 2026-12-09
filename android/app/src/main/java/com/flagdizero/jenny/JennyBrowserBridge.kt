@@ -431,6 +431,14 @@ class JennyBrowserBridge(context: Context, slot: Int, private val persistent: Bo
     // lo legge dal thread di Python.
     @Volatile private var profile: Profile? = null
 
+    // L'ultimo indirizzo davvero caricato, e se la sessione e' stata chiusa da
+    // un `browser_close`. Servono a riaprire la pagina da soli quando la vista
+    // sparisce sotto (renderer morto, WebView distrutta dal sistema) invece di
+    // rispondere una stringa vuota che il modello non sa leggere.
+    private val lastUrl = AtomicReference<String?>(null)
+    private val closedOnPurpose = AtomicBoolean(false)
+    private val noPageReason = AtomicReference<String?>(null)
+
     private val generation = AtomicInteger(0)
     private val loading = AtomicBoolean(false)
     private val lastError = AtomicReference<String?>(null)
@@ -503,6 +511,8 @@ class JennyBrowserBridge(context: Context, slot: Int, private val persistent: Bo
 
     private fun ensureWebViewOnMain() {
         if (webView != null) return
+        // Prima della creazione: dopo non vale per questa WebView.
+        KiraDevtools.enableOnce(appContext)
         val wv = HiddenWebView.create(appContext, TAG, images = true).apply {
             webViewClient = sessionClient()
         }
@@ -639,6 +649,7 @@ class JennyBrowserBridge(context: Context, slot: Int, private val persistent: Bo
         // sessione del browser finisce qui; la prossima apertura ne fa una nuova.
         override fun onRenderProcessGone(view: WebView?, detail: RenderProcessGoneDetail?): Boolean {
             Log.w(TAG, "WebView renderer gone: the browser session ends")
+            KiraLog.write(appContext, "browser: the page's renderer stopped (last url=${lastUrl.get()})")
             if (webView === view) webView = null
             view?.destroy()
             return true
@@ -678,6 +689,7 @@ class JennyBrowserBridge(context: Context, slot: Int, private val persistent: Bo
         }
 
         override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
+            if (url != null && url.startsWith("http")) lastUrl.set(url)
             generation.incrementAndGet()
             loading.set(true)
             lastError.set(null)
@@ -716,6 +728,7 @@ class JennyBrowserBridge(context: Context, slot: Int, private val persistent: Bo
             KiraWatch.activity?.finish()
             val wv = webView
             webView = null
+            closedOnPurpose.set(true)
             val p = profile
             profile = null
             // La cache si svuota dalla WebView, quindi prima di distruggerla;
@@ -808,13 +821,23 @@ class JennyBrowserBridge(context: Context, slot: Int, private val persistent: Bo
      * due soltanto.
      */
     private fun evaluate(js: String, timeoutSeconds: Long): String {
+        if (!ensurePageForEvaluate(timeoutSeconds)) {
+            return errorJson(noPageReason.get() ?: NO_PAGE)
+        }
         val out = AtomicReference("")
+        val why = AtomicReference("")
         val done = CountDownLatch(1)
         val gate = AtomicInteger(GATE_OPEN)
         handler.post {
             try {
                 val wv = webView
-                if (wv == null || !gate.compareAndSet(GATE_OPEN, GATE_LOADING)) {
+                if (wv == null) {
+                    why.set("the page view was gone on the main thread")
+                    done.countDown()
+                    return@post
+                }
+                if (!gate.compareAndSet(GATE_OPEN, GATE_LOADING)) {
+                    why.set("another page command had the gate")
                     done.countDown()
                     return@post
                 }
@@ -822,6 +845,7 @@ class JennyBrowserBridge(context: Context, slot: Int, private val persistent: Bo
             } catch (e: Exception) {
                 // Sul main thread un'eccezione senza `try` abbatte il processo.
                 Log.e(TAG, "evaluateJavascript failed on the main thread", e)
+                why.set("evaluateJavascript failed: ${e.javaClass.simpleName}")
                 done.countDown()
             }
         }
@@ -837,7 +861,60 @@ class JennyBrowserBridge(context: Context, slot: Int, private val persistent: Bo
                     "the script started without answering, the page may have changed",
             )
         }
-        return out.get()
+        val value = out.get()
+        if (value.isEmpty()) {
+            // Nessun valore: prima tornava "" e il lato Python lo chiamava
+            // «risposta indecifrabile». Il 09/12 era questa la strada, su ogni
+            // fotografia. Ora si dice la ragione, e la si scrive nel registro.
+            val reason = why.get().ifEmpty { "the page answered with nothing" }
+            KiraLog.write(appContext, "browser: no value from the page ($reason)")
+            return errorJson(
+                "the page did not answer the last command ($reason). Take a fresh snapshot " +
+                    "to see where it stands, then continue from there.",
+            )
+        }
+        return value
+    }
+
+    /**
+     * C'e' una pagina su cui eseguire? Se la vista e' sparita sotto (il renderer
+     * e' morto, il sistema l'ha distrutta) la si riapre sull'ultimo indirizzo,
+     * da soli: e' la stessa regola del resto, Kira fa il passo o dice perche'.
+     */
+    private fun ensurePageForEvaluate(timeoutSeconds: Long): Boolean {
+        if (webView != null) return true
+        if (closedOnPurpose.get()) {
+            noPageReason.set("Kira's browser was closed: open the address again")
+            return false
+        }
+        val url = lastUrl.get()
+        if (url.isNullOrBlank()) {
+            noPageReason.set(NO_PAGE)
+            return false
+        }
+        val failed = MainHop.call(20_000L, "the main thread did not answer", TAG) {
+            ensureWebViewOnMain()
+            val wv = webView ?: return@call "the phone's WebView did not start, so the page could not be reopened"
+            loading.set(true)
+            lastError.set(null)
+            try {
+                wv.loadUrl(url)
+                ""
+            } catch (e: Exception) {
+                "the page could not be reopened: ${e.javaClass.simpleName}"
+            }
+        }
+        if (failed.isNotEmpty()) {
+            noPageReason.set(failed)
+            KiraLog.write(appContext, "browser: reopen failed ($failed) for $url")
+            return false
+        }
+        awaitSettled(minOf(timeoutSeconds, 15L))
+        KiraLog.write(
+            appContext,
+            "browser: the page view was gone (renderer or system), reopened $url",
+        )
+        return webView != null
     }
 
     /**
@@ -901,6 +978,8 @@ class JennyBrowserBridge(context: Context, slot: Int, private val persistent: Bo
             lastError.set(null)
             try {
                 wv.loadUrl(url)
+                lastUrl.set(url)
+                closedOnPurpose.set(false)
             } catch (e: Exception) {
                 // Il cancello e' preso ma nessuna pagina parte: lo si scrive
                 // nel cancello stesso, e si spegne `loading`, o l'attesa qui
@@ -1350,7 +1429,12 @@ class JennyBrowserBridge(context: Context, slot: Int, private val persistent: Bo
         if (existing != null && existing.isAlive()) return ""
         val fresh = BrowserCdp(log = { KiraLog.write(appContext, it) })
         val why = fresh.connect()
-        KiraLog.write(appContext, "cdp connect: " + (if (why.isEmpty()) "ok" else why))
+        val pid = android.os.Process.myPid()
+        KiraLog.write(
+            appContext,
+            "cdp connect pid=" + pid + " socket=webview_devtools_remote_" + pid + " -> " +
+                (if (why.isEmpty()) "ok page=" + fresh.pageUrl else why),
+        )
         if (why.isNotEmpty()) {
             fresh.close()
             return why
@@ -1374,11 +1458,32 @@ class JennyBrowserBridge(context: Context, slot: Int, private val persistent: Bo
 
     /** Una chiamata CDP sola. Torna il `result` in JSON, o `{"error": …}`. */
     fun cdpCall(method: String, paramsJson: String, timeoutSeconds: Long = 20L): String {
+        var out = cdpCallOnce(method, paramsJson, timeoutSeconds)
+        if (isClosedError(out)) {
+            // Il comando non e' mai partito (il link era chiuso): rifarlo non
+            // tocca due volte la pagina. Si riapre la connessione, si riRisolve
+            // il target con /json/list e si riprova una volta.
+            KiraLog.write(appContext, "cdp: link was closed, reconnecting and retrying " + method)
+            cdpClose()
+            out = cdpCallOnce(method, paramsJson, timeoutSeconds)
+            KiraLog.write(
+                appContext,
+                "cdp: retry " + method + " " + (if (isClosedError(out)) "failed again" else "answered"),
+            )
+        }
+        return out
+    }
+
+    private fun cdpCallOnce(method: String, paramsJson: String, timeoutSeconds: Long): String {
         val why = cdpReady()
         if (why.isNotEmpty()) return BrowserCdp.errorJson(why)
         val conn = cdp ?: return BrowserCdp.errorJson("no devtools connection")
         return conn.call(method, paramsJson, timeoutSeconds * 1000)
     }
+
+    /** Il comando non e' arrivato al socket: rifarlo e' sicuro, non tocca la pagina. */
+    private fun isClosedError(json: String): Boolean =
+        json.contains("the devtools connection is closed")
 
     /**
      * Piu' comandi CDP in **un solo giro**.
@@ -1387,6 +1492,21 @@ class JennyBrowserBridge(context: Context, slot: Int, private val persistent: Bo
      * c'e' sopra e il tocco sono tre comandi e un solo viaggio.
      */
     fun cdpBatch(callsJson: String, timeoutSeconds: Long = 20L): String {
+        val first = cdpBatchOnce(callsJson, timeoutSeconds)
+        if (isClosedError(first)) {
+            KiraLog.write(appContext, "cdp: link was closed, reconnecting and retrying a batch")
+            cdpClose()
+            val again = cdpBatchOnce(callsJson, timeoutSeconds)
+            KiraLog.write(
+                appContext,
+                "cdp: retry batch " + (if (isClosedError(again)) "failed again" else "answered"),
+            )
+            return again
+        }
+        return first
+    }
+
+    private fun cdpBatchOnce(callsJson: String, timeoutSeconds: Long): String {
         val why = cdpReady()
         if (why.isNotEmpty()) return BrowserCdp.errorJson(why)
         val conn = cdp ?: return BrowserCdp.errorJson("no devtools connection")

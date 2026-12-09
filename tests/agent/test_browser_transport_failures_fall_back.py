@@ -30,9 +30,13 @@ def test_transport_errors_are_recognised_and_page_errors_are_not() -> None:
     assert b._cdp_transport_error({"error": "Cannot find context with specified id"}) is None
 
 
-def test_the_retry_only_covers_reads() -> None:
-    assert "open" in b._RETRY_SAFE and "snapshot" in b._RETRY_SAFE
-    assert "act" not in b._RETRY_SAFE and "actThenSettle" not in b._RETRY_SAFE
+def test_there_is_no_second_engine_to_fall_back_to() -> None:
+    """Round kira16: un motore solo. Il ripiego silenzioso non deve tornare."""
+    src = open(b.__file__, encoding="utf-8").read()
+    assert "_js_after_cdp_loss" not in src
+    assert "actThenSettle" not in src
+    assert "engine=js" not in src
+    assert "_engine_unavailable" in src
 
 
 def test_the_log_records_the_first_bytes(tmp_path) -> None:

@@ -353,6 +353,88 @@ class CdpEngine:
             return {"ok": False, "error": err}
         return {"ok": True}
 
+    # ---------------------------------------------------- gli altri passi
+
+    async def select(self, element: dict[str, Any], value: str) -> dict[str, Any]:
+        """Sceglie una voce di un ``<select>`` vero. Gli altri li tocca chi chiama."""
+        sel = str(element.get("sel") or "")
+        if not sel:
+            return {"ok": False, "error": "that dropdown has no selector on this page"}
+        js = (
+            "(() => { const el = document.querySelector(%s);"
+            " if (!el) return JSON.stringify({error: 'it is no longer on the page'});"
+            " if (el.tagName.toLowerCase() !== 'select') return JSON.stringify({"
+            " error: 'not a dropdown: ' + el.tagName.toLowerCase() + '. For a custom listbox, "
+            "click it and then click the option in the next snapshot.' });"
+            " const want = %s.toLowerCase(); let picked = -1;"
+            " for (let i = 0; i < el.options.length; i++) { const o = el.options[i];"
+            " if (String(o.value).toLowerCase() === want ||"
+            " String(o.text).replace(/\\s+/g, ' ').trim().toLowerCase() === want) { picked = i; break; } }"
+            " if (picked < 0) return JSON.stringify({error: 'no option ' + JSON.stringify(%s) + ' in this list'});"
+            " el.selectedIndex = picked;"
+            " el.dispatchEvent(new Event('input', {bubbles: true}));"
+            " el.dispatchEvent(new Event('change', {bubbles: true}));"
+            " return JSON.stringify({ok: true, selected: String(el.options[picked].text)}); })()"
+        ) % (json.dumps(sel), json.dumps(value), json.dumps(value))
+        out = await self._call(
+            "Runtime.evaluate",
+            {"expression": js, "returnByValue": True, "awaitPromise": True},
+            self._timeout,
+        )
+        return self._answer(out)
+
+    async def press(self, key: str, code: int) -> dict[str, Any]:
+        """Un tasto vero, per la pipeline di input: non un evento costruito a mano."""
+        answers = await self._batch(
+            [
+                {"method": "Input.dispatchKeyEvent", "params": {
+                    "type": "rawKeyDown", "key": key, "windowsVirtualKeyCode": int(code),
+                }},
+                {"method": "Input.dispatchKeyEvent", "params": {
+                    "type": "keyUp", "key": key, "windowsVirtualKeyCode": int(code),
+                }},
+            ],
+            self._timeout,
+        )
+        for answer in answers:
+            if isinstance(answer, dict) and answer.get("error"):
+                return {"ok": False, "error": str(answer["error"])}
+        return {"ok": True}
+
+    async def scroll(self, screens: float, direction: str = "down") -> dict[str, Any]:
+        """Scorre di schermate intere, come farebbe un dito sulla pagina."""
+        amount = screens * 0.85
+        if direction == "up":
+            amount = -amount
+        js = (
+            "(() => { window.scrollBy(0, window.innerHeight * %s);"
+            " return JSON.stringify({ok: true, scrollY: Math.round(window.scrollY)}); })()"
+        ) % (json.dumps(round(amount, 3)))
+        out = await self._call(
+            "Runtime.evaluate",
+            {"expression": js, "returnByValue": True, "awaitPromise": True},
+            self._timeout,
+        )
+        return self._answer(out)
+
+    def _answer(self, out: dict[str, Any]) -> dict[str, Any]:
+        """La risposta di un ``Runtime.evaluate`` che torna JSON, o l'errore."""
+        if out.get("error"):
+            return {"ok": False, "error": str(out["error"])}
+        value = (out.get("result") or {}).get("value")
+        if not isinstance(value, str):
+            return {"ok": False, "error": "the page answered with nothing"}
+        try:
+            parsed = json.loads(value)
+        except ValueError:
+            return {"ok": False, "error": "the page answered with something unreadable"}
+        if not isinstance(parsed, dict):
+            return {"ok": False, "error": "the page answered with something unreadable"}
+        if parsed.get("error"):
+            return {"ok": False, "error": str(parsed["error"])}
+        parsed.setdefault("ok", True)
+        return parsed
+
     def timing_line(self) -> str:
         """I millisecondi veri di questo giro, per chi li vuole leggere."""
         if not self.timings:
