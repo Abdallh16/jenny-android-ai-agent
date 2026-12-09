@@ -19,6 +19,7 @@ import json
 import re
 import time
 from typing import Any
+from urllib.parse import urlsplit
 
 from loguru import logger
 
@@ -1234,19 +1235,48 @@ class _BrowserToolBase(AndroidWebGateMixin, Tool):
             waited = time.monotonic() - float(getattr(self, "_cdp_failed_at", 0.0))
             if waited < _CDP_RETRY_S:
                 return None
-        status = await self._bridge("cdpStatus")
-        why = str(status.get("why") or status.get("unsupported") or status.get("error") or "")
-        if status.get("unsupported") or not status.get("ok") or status.get("transport"):
-            # Un errore del ponte che non parla del motore (nessuno slot libero,
-            # una pagina che non c'e'): non e' un guasto del motore, e non si
-            # ripiega: si dice cos'e'.
-            if status.get("error") and not status.get("why"):
-                self._cdp_hard_error = str(status["error"])
+        listing = await self._bridge("cdpTargets")
+        why = ""
+        if listing.get("no_slot") or (listing.get("error") and not listing.get("targets")):
+            # Un errore del ponte che non parla del motore (nessuno slot libero):
+            # non e' un guasto del motore, e non si ripiega: si dice cos'e'.
+            self._cdp_hard_error = str(listing.get("error") or "")
+        if listing.get("unsupported"):
+            why = str(listing["unsupported"])
+        elif listing.get("transport") or listing.get("error"):
+            why = str(listing.get("error") or "the page engine is not there")
+        elif not isinstance(listing.get("targets"), list):
+            why = "the devtools socket answered with something unreadable"
+        if why:
             self._cdp_engine = None
             self._cdp_failed_at = time.monotonic()
-            self._cdp_reason = why or "the page engine did not answer"
-            _engine_log(f"engine=cdp unavailable ({self._cdp_reason})", self.android_context)
+            self._cdp_reason = why
+            _engine_log(f"engine=cdp unavailable ({why})", self.android_context)
             return None
+        from jenny.agent.tools.browser_cdp import choose_target
+
+        page = await self._bridge("browserUrl")
+        expected = str(page.get("url") or "")
+        chosen, why = choose_target(listing.get("targets"), expected)
+        if chosen is None:
+            self._cdp_engine = None
+            self._cdp_failed_at = time.monotonic()
+            self._cdp_reason = why
+            _engine_log(f"engine=cdp unavailable ({why})", self.android_context)
+            return None
+        path = urlsplit(str(chosen.get("webSocketDebuggerUrl") or "")).path
+        attached = await self._bridge("cdpAttach", path)
+        bad = str(attached.get("error") or attached.get("unsupported") or "")
+        if bad:
+            self._cdp_engine = None
+            self._cdp_failed_at = time.monotonic()
+            self._cdp_reason = bad
+            _engine_log(f"engine=cdp unavailable ({bad})", self.android_context)
+            return None
+        _engine_log(
+            f"cdp target={chosen.get('url')} browser={expected} path={path}",
+            self.android_context,
+        )
         from jenny.agent.tools.browser_cdp import CdpEngine
 
         async def call(method: str, params: dict[str, Any], timeout: float) -> dict[str, Any]:
@@ -1732,8 +1762,18 @@ class BrowserDoTool(_BrowserToolBase):
                     _fallback_notice(self._session, str(down), self.android_context),
                 )
             if done is not None:
+                if is_error_text(done):
+                    _engine_log(
+                        "engine=cdp act failed: " + done.splitlines()[0][:200],
+                        self.android_context,
+                    )
+                else:
+                    _engine_log(
+                        "engine=cdp act steps=" + str(len(steps)) + " ok", self.android_context,
+                    )
                 return done
         payload = json.dumps(steps, ensure_ascii=False)
+        _engine_log("engine=js act steps=" + str(len(steps)), self.android_context)
         # Passi e attesa della reazione in un attraversamento solo: il ciclo che
         # chiedeva `settle` ogni 150 ms costava fino a dieci giri di ponte per
         # sapere una cosa sola (v. ``actThenSettle``). Se il ponte non lo sa fare

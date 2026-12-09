@@ -1428,6 +1428,47 @@ class JennyBrowserBridge(context: Context, slot: Int, private val persistent: Bo
      * chiama non ritenta: se non c'e', si resta sul motore JS di sempre e
      * l'utente non vede differenza.
      */
+    /** La lista dei target della WebView: la scelta la fa il lato Python. */
+    fun cdpTargets(): String = try {
+        val conn = BrowserCdp(log = { KiraLog.write(appContext, it) })
+        val listing = conn.listTargets()
+        try {
+            JSONObject().put("targets", JSONTokener(listing).nextValue()).toString()
+        } catch (e: Exception) {
+            listing
+        }
+    } catch (e: Exception) {
+        BrowserCdp.errorJson("the devtools socket did not answer: ${e.javaClass.simpleName}")
+    }
+
+    /** L'indirizzo che la WebView del browser sta mostrando: e' il metro della scelta. */
+    fun browserUrl(): String = try {
+        JSONObject().put("url", currentUrlAndTitle().first).toString()
+    } catch (e: Exception) {
+        JSONObject().put("url", "").toString()
+    }
+
+    /** Si aggancia al target scelto dal lato Python. Vuoto se e' andata. */
+    fun cdpAttach(path: String): String {
+        val existing = cdp
+        if (existing != null && existing.isAlive() && existing.path == path) return ""
+        cdpClose()
+        val fresh = BrowserCdp(log = { KiraLog.write(appContext, it) })
+        val why = fresh.attach(path)
+        val pid = android.os.Process.myPid()
+        KiraLog.write(
+            appContext,
+            "cdp attach pid=" + pid + " socket=webview_devtools_remote_" + pid + " path=" + path +
+                " -> " + (if (why.isEmpty()) "ok page=" + fresh.pageUrl else why),
+        )
+        if (why.isNotEmpty()) {
+            fresh.close()
+            return why
+        }
+        cdp = fresh
+        return ""
+    }
+
     fun cdpReady(): String {
         val existing = cdp
         if (existing != null && existing.isAlive()) return ""

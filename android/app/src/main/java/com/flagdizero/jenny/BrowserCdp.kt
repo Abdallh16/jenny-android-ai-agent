@@ -54,6 +54,11 @@ class BrowserCdp(
     var pageUrl: String = ""
         private set
 
+    /** Il percorso websocket a cui siamo agganciati: serve a non riagganciarsi a caso. */
+    @Volatile
+    var path: String = ""
+        private set
+
     fun isAlive(): Boolean = alive && socket?.isConnected == true
 
     /**
@@ -63,18 +68,28 @@ class BrowserCdp(
      * (debugging non abilitato), nessun target, handshake rifiutato. Chi chiama
      * la riporta all'utente invece di ritentare alla cieca.
      */
-    fun connect(timeoutMs: Long = 4000L): String {
+    fun connect(timeoutMs: Long = 4000L): String = attach(pickPageSocket(listTargets(timeoutMs)), timeoutMs)
+
+    /**
+     * La lista dei target, come la da' Chromium: JSON, o `{"error": …}`.
+     *
+     * La scelta di **quale** pagina seguire non si fa qui: la fa il lato Python
+     * (``choose_target``), che sa quale indirizzo sta mostrando il browser e la
+     * puo' provare senza telefono. Il 09/12 questa funzione prendeva il primo
+     * target della lista, e su un telefono dove c'e' anche l'interfaccia di Kira
+     * (``127.0.0.1:18790``) seguiva quella: le fotografie leggevano la sua
+     * schermata e i tocchi non arrivavano mai alla pagina.
+     */
+    fun listTargets(timeoutMs: Long = 4000L): String = try {
+        httpGet("/json/list", timeoutMs)
+    } catch (e: Exception) {
+        errorJson("the devtools socket is not there: ${e.javaClass.simpleName}: ${e.message}")
+    }
+
+    /** Si aggancia al percorso websocket scelto. Vuoto se e' andata. */
+    fun attach(wsPath: String?, timeoutMs: Long = 4000L): String {
         close()
-        val targets = try {
-            httpGet("/json/list", timeoutMs)
-        } catch (e: Exception) {
-            return "the devtools socket is not there: ${e.javaClass.simpleName}: ${e.message}"
-        }
-        val wsPath = try {
-            pickPageSocket(targets)
-        } catch (e: Exception) {
-            return "the devtools socket answered with something unreadable: ${e.message}"
-        } ?: return "no page target on the devtools socket"
+        if (wsPath.isNullOrBlank()) return "no page target was chosen on the devtools socket"
         return try {
             openWebSocket(wsPath, timeoutMs)
         } catch (e: Exception) {
@@ -263,6 +278,7 @@ class BrowserCdp(
         // `read()` finche' arriva un frame: con quel timeout, dopo quattro secondi
         // di quiete lanciava SocketTimeoutException e chiudeva la connessione.
         local.soTimeout = 0
+        this.path = path
         socket = local
         input = inStream
         output = outStream

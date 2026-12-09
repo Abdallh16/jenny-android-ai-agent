@@ -95,3 +95,54 @@ def test_a_down_cdp_snapshot_falls_back_to_the_js_engine() -> None:
         assert tool._cdp_engine is None
 
     asyncio.run(run())
+
+
+# ---------------------------------------------------------------- i due target
+
+_UI = {
+    "id": "ui",
+    "url": "http://127.0.0.1:18790/html-mobile/workshop.html?mode=chat",
+    "webSocketDebuggerUrl": "ws://127.0.0.1:18790/devtools/page/UI",
+}
+_PAGE = {
+    "id": "page",
+    "url": "https://aistudio.google.com/prompts/new_chat",
+    "webSocketDebuggerUrl": "ws://127.0.0.1:18790/devtools/page/PAGE",
+}
+
+
+def test_the_page_wins_over_kira_own_interface_even_when_it_is_listed_first() -> None:
+    from jenny.agent.tools.browser_cdp import choose_target
+
+    chosen, why = choose_target([_UI, _PAGE], "https://aistudio.google.com/prompts/new_chat")
+    assert why == ""
+    assert chosen is not None and chosen["id"] == "page"
+
+
+def test_the_same_page_under_a_query_change_is_still_found() -> None:
+    from jenny.agent.tools.browser_cdp import choose_target
+
+    moved = dict(_PAGE, url="https://aistudio.google.com/prompts/new_chat?authuser=0")
+    chosen, why = choose_target([_UI, moved], "https://aistudio.google.com/prompts/new_chat")
+    assert why == ""
+    assert chosen is not None and chosen["id"] == "page"
+
+
+def test_an_ambiguous_list_is_refused_instead_of_guessing() -> None:
+    from jenny.agent.tools.browser_cdp import choose_target
+
+    other = {
+        "id": "other",
+        "url": "https://example.test/x",
+        "webSocketDebuggerUrl": "ws://127.0.0.1:18790/devtools/page/OTHER",
+    }
+    chosen, why = choose_target([_UI, other], "https://aistudio.google.com/")
+    assert chosen is None
+    assert "aistudio" in why and "127.0.0.1" in why
+
+
+def test_the_kira_interface_is_never_chosen_on_its_own_when_a_page_is_expected() -> None:
+    from jenny.agent.tools.browser_cdp import choose_target
+
+    chosen, why = choose_target([_UI], "https://aistudio.google.com/")
+    assert chosen is None and why

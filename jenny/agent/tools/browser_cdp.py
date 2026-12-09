@@ -28,6 +28,7 @@ from __future__ import annotations
 import json
 import time
 from typing import Any, Awaitable, Callable
+from urllib.parse import urlsplit
 
 # Un elemento che vale la pena mostrare o toccare. La stessa lista del motore JS,
 # cosi' il modello vede le stesse cose da tutte e due le strade.
@@ -108,6 +109,70 @@ _SNAPSHOT_JS = """
   });
 })()
 """
+
+
+# L'interfaccia di Kira gira su una WebView locale dello stesso processo: e' un
+# target dei devtools come la pagina del browser, ed e' quello che il 09/12
+# veniva scelto al posto della pagina.
+def _is_own_ui(url: str) -> bool:
+    low = url.lower()
+    return (
+        low.startswith("http://127.0.0.1:")
+        or low.startswith("http://localhost:")
+        or low.startswith("file://")
+        or low.startswith("chrome://")
+        or low.startswith("about:")
+        or not low
+    )
+
+
+def _norm(url: str) -> str:
+    return url.split("#", 1)[0].strip()
+
+
+def choose_target(targets: Any, expected_url: str = "") -> tuple[dict[str, Any] | None, str]:
+    """Quale target dei devtools seguire: **la pagina che il browser mostra**.
+
+    Il primo della lista non va bene: nello stesso processo vivono anche
+    l'interfaccia di Kira (``127.0.0.1:18790``) e ogni altra WebView dell'app.
+    Si cerca l'indirizzo che il browser sta mostrando; se non c'e' si scarta
+    l'interfaccia di Kira e si accetta solo una scelta senza ambiguita'. Nel
+    dubbio non si sceglie: meglio dirlo che toccare la pagina sbagliata.
+    """
+    pages = [
+        t for t in (targets or [])
+        if isinstance(t, dict) and str(t.get("webSocketDebuggerUrl") or "").strip()
+    ]
+    if not pages:
+        return None, "the devtools socket lists no page at all"
+    want = _norm(str(expected_url or ""))
+    if want and want not in ("about:blank",):
+        for target in pages:
+            if _norm(str(target.get("url") or "")) == want:
+                return target, ""
+        w = urlsplit(want)
+        for target in pages:
+            u = urlsplit(_norm(str(target.get("url") or "")))
+            if w.netloc and u.netloc == w.netloc and u.path == w.path:
+                return target, ""
+        # Un indirizzo atteso c'e' e nessun target lo mostra: non si sceglie un
+        # altro. Agganciarsi alla pagina sbagliata fa leggere e toccare cose che
+        # l'utente non sta guardando.
+        listed = ", ".join(str(t.get("url") or "?") for t in pages[:4])
+        return None, (
+            f"none of the {len(pages)} targets is the page the browser is showing "
+            f"(browser: {want}; targets: {listed})"
+        )
+    others = [t for t in pages if not _is_own_ui(str(t.get("url") or ""))]
+    if len(others) == 1:
+        return others[0], ""
+    if len(pages) == 1:
+        return pages[0], ""
+    listed = ", ".join(str(t.get("url") or "?") for t in pages[:4])
+    return None, (
+        f"none of the {len(pages)} targets is the page the browser is showing "
+        f"(browser: {want or 'nothing'}; targets: {listed})"
+    )
 
 
 def _js_string(value: str) -> str:
