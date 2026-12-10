@@ -1908,15 +1908,15 @@ class BrowserCopyTool(_BrowserToolBase):
         if not ref:
             return "Error: missing ref"
         if self._session.engine_choice == "cdp":
-            cdp = await self._cdp()
-            if cdp is None:
-                return self._no_engine()
             element = self._cdp_element(ref)
             if element is None:
                 return (
                     f"Error: there is no element {ref} on this page any more. "
                     "Take a fresh snapshot."
                 )
+            cdp = await self._cdp()
+            if cdp is None:
+                return self._no_engine()
             try:
                 captured = await cdp.copy_click(element)
             except CdpDown as down:
@@ -1987,9 +1987,7 @@ class BrowserReadTool(_BrowserToolBase):
             offset = 0
         # I ref in mano al modello sono di **un** motore: si legge con quello.
         if self._session.engine_choice == "cdp":
-            cdp = await self._cdp()
-            if cdp is None:
-                return self._no_engine()
+            # Un ref che non c'e' piu' si dice senza nemmeno chiamare il motore.
             element = None
             if ref:
                 element = self._cdp_element(ref)
@@ -1998,6 +1996,9 @@ class BrowserReadTool(_BrowserToolBase):
                         f"Error: there is no element {ref} on this page any more. "
                         "Take a fresh snapshot."
                     )
+            cdp = await self._cdp()
+            if cdp is None:
+                return self._no_engine()
             try:
                 out = await cdp.read_text(element, offset + self.max_read_chars)
             except CdpDown as down:
