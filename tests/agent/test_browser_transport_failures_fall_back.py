@@ -217,10 +217,9 @@ def test_an_attach_that_answers_a_bare_string_is_not_a_success(monkeypatch) -> N
 
 def test_every_bridge_method_on_the_engine_path_answers_json() -> None:
     """Nessun metodo del ponte torna una stringa nuda: si legge solo un oggetto."""
-    src = (
-        __import__("pathlib").Path(__file__).resolve().parents[2]
-        / "android/app/src/main/java/com/flagdizero/jenny/JennyBrowserBridge.kt"
-    ).read_text(encoding="utf-8")
+    from support.kotlin_source import read_source
+
+    src = read_source("JennyBrowserBridge")
     for name in ("cdpTargets", "cdpAttach", "browserUrl", "cdpStatus", "cdpCall", "cdpBatch"):
         start = src.index(f"fun {name}(")
         body = src[start:src.index("\n    fun ", start + 10)]
