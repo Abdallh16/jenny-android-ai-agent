@@ -68,9 +68,9 @@ def test_no_schema_moved_and_none_was_added() -> None:
 
 
 def test_the_build_still_installs_over_and_under_the_previous_one() -> None:
-    """``versionCode`` 39: il ritorno a kira17 deve installarsi sopra la 38 (kira18) che
+    """``versionCode`` 40: la misura del canale CDP deve installarsi sopra la 39 che
     ha gia' sul telefono (l'updater pretende un codice strettamente maggiore, e
     una disinstallazione cancella il workspace). Lo alza solo
     ``scripts/release.py``, al rilascio successivo, insieme a questo numero."""
     gradle = (_REPO / "android" / "app" / "build.gradle.kts").read_text(encoding="utf-8")
-    assert re.search(r"^\s*versionCode = 39\s*$", gradle, re.MULTILINE)
+    assert re.search(r"^\s*versionCode = 40\s*$", gradle, re.MULTILINE)

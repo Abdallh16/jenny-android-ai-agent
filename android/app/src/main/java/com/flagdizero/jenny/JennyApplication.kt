@@ -133,6 +133,10 @@ class JennyApplication : Application() {
             override fun onActivityStarted(activity: Activity) {
                 recoverLocationType()
                 onOpportunisticTrigger("app-foreground")
+                // La misura del canale di controllo della pagina: una volta per
+                // versione, cinque secondi dopo che l'app si e' aperta, e non
+                // tocca niente (v. `CdpProbe`).
+                CdpProbe.scheduleOnce(activity.applicationContext)
             }
 
             override fun onActivityCreated(activity: Activity, state: Bundle?) = Unit

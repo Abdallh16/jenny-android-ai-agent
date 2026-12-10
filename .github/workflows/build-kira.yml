@@ -74,19 +74,19 @@ jobs:
           "$BT/apksigner" verify --verbose --print-certs "$APK"
           "$BT/aapt2" dump badging "$APK" | grep -E "package:|sdkVersion|native-code|application-label:"
           unzip -l "$APK" | grep -oE "lib/[a-z0-9_-]+/" | sort | uniq -c
-          cp "$APK" kira-2.1.0-kira17.1-armv7.apk
-          sha256sum kira-2.1.0-kira17.1-armv7.apk | tee kira.sha256
+          cp "$APK" kira-2.1.0-kira17.2-armv7.apk
+          sha256sum kira-2.1.0-kira17.2-armv7.apk | tee kira.sha256
       - uses: actions/upload-artifact@v4
         with:
           name: kira-armv7
           path: |
-            kira-2.1.0-kira17.1-armv7.apk
+            kira-2.1.0-kira17.2-armv7.apk
             kira.sha256
       - name: Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release delete v2.1.0-kira17.1 --yes --cleanup-tag 2>/dev/null || true
-          gh release create v2.1.0-kira17.1 kira-2.1.0-kira17.1-armv7.apk kira.sha256 --target "$GITHUB_SHA" \
-            --title "Kira 2.1.0-kira17.1 (armeabi-v7a)" \
-            --notes "Kira: a modified build of Jenny v2.1.0 (AGPL-3.0) with extra tools. Kira's own in-app browser (browser_*), Chrome tools (chrome_*), MCP with OAuth, browser watch and copy, a visible Download/Kira folder, Arabic interface with RTL, and a sleep-when-idle background lifecycle. This build (kira17.1) is a rollback: the code is exactly kira17 again, after kira18 made the app worse on the phone. Nothing from kira18 is in it. Only the version number moved, from 38 to 39, because Android refuses to install a lower version over a higher one and the workspace has to survive the update. Package com.abdallah.pocketagent with the same signing key as Pocket Agent, so it updates over it and keeps its data. See MODIFICATIONS.md. Not affiliated with flagDiZero."
+          gh release delete v2.1.0-kira17.2 --yes --cleanup-tag 2>/dev/null || true
+          gh release create v2.1.0-kira17.2 kira-2.1.0-kira17.2-armv7.apk kira.sha256 --target "$GITHUB_SHA" \
+            --title "Kira 2.1.0-kira17.2 (armeabi-v7a)" \
+            --notes "Kira: a modified build of Jenny v2.1.0 (AGPL-3.0) with extra tools. Kira's own in-app browser (browser_*), MCP with OAuth, browser watch and copy, a visible Download/Kira folder, Arabic interface with RTL, and a sleep-when-idle background lifecycle. This build (kira17.2) is still the kira17 code, unchanged, plus one thing: a measuring probe. Five seconds after the app opens, once per version, it opens its own page, connects to the browser engine over the DevTools channel and writes what happened and how long each step took into kira-log.txt, on lines that start with "cdp-probe". Nothing is fixed in this build, nothing is removed, and the agent's own browser is not touched. Package com.abdallah.pocketagent with the same signing key as Pocket Agent, so it updates over it and keeps its data. See MODIFICATIONS.md. Not affiliated with flagDiZero."
