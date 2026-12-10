@@ -1265,17 +1265,8 @@ class _BrowserToolBase(AndroidWebGateMixin, Tool):
             _engine_log(f"engine=cdp unavailable ({why})", self.android_context)
             return None
         path = urlsplit(str(chosen.get("webSocketDebuggerUrl") or "")).path
-        attached = await self._bridge("cdpAttach", path, str(chosen.get("url") or ""))
-        # Un ponte che risponde una stringa nuda (vuota per dire "ok") non si
-        # legge: ogni metodo del ponte risponde un oggetto JSON, e il 10/12 un
-        # ``return ""`` di successo e' stato letto come "la pagina non ha
-        # risposto" per tre attach di fila.
-        if attached.get("transport"):
-            bad = str(attached.get("error") or "")
-        elif not attached.get("ok"):
-            bad = str(attached.get("why") or attached.get("error") or attached.get("unsupported") or "")
-        else:
-            bad = ""
+        attached = await self._bridge("cdpAttach", path)
+        bad = str(attached.get("error") or attached.get("unsupported") or "")
         if bad:
             self._cdp_engine = None
             self._cdp_failed_at = time.monotonic()

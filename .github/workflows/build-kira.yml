@@ -74,19 +74,19 @@ jobs:
           "$BT/apksigner" verify --verbose --print-certs "$APK"
           "$BT/aapt2" dump badging "$APK" | grep -E "package:|sdkVersion|native-code|application-label:"
           unzip -l "$APK" | grep -oE "lib/[a-z0-9_-]+/" | sort | uniq -c
-          cp "$APK" kira-2.1.0-kira18-armv7.apk
-          sha256sum kira-2.1.0-kira18-armv7.apk | tee kira.sha256
+          cp "$APK" kira-2.1.0-kira17.1-armv7.apk
+          sha256sum kira-2.1.0-kira17.1-armv7.apk | tee kira.sha256
       - uses: actions/upload-artifact@v4
         with:
           name: kira-armv7
           path: |
-            kira-2.1.0-kira18-armv7.apk
+            kira-2.1.0-kira17.1-armv7.apk
             kira.sha256
       - name: Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release delete v2.1.0-kira18 --yes --cleanup-tag 2>/dev/null || true
-          gh release create v2.1.0-kira18 kira-2.1.0-kira18-armv7.apk kira.sha256 --target "$GITHUB_SHA" \
-            --title "Kira 2.1.0-kira18 (armeabi-v7a)" \
-            --notes "Kira: a modified build of Jenny v2.1.0 (AGPL-3.0) with extra tools. Kira's own in-app browser (browser_*), Chrome tools (chrome_*), MCP with OAuth, browser watch and copy, a visible Download/Kira folder, Arabic interface with RTL, and a sleep-when-idle background lifecycle. This build (kira18) fixes the step that connects the browser engine to the page. That step answered with an empty string to mean success, while every other answer from the app to the agent is a JSON object: the empty string was read as an unreadable answer, so the engine was dropped on every attempt even though the connection itself had succeeded. It now answers a JSON object, like everything else, and a test refuses any bare-string answer on that path. The log line for the connection also carries the page address now. Package com.abdallah.pocketagent with the same signing key as Pocket Agent, so it updates over it and keeps its data. See MODIFICATIONS.md. Not affiliated with flagDiZero."
+          gh release delete v2.1.0-kira17.1 --yes --cleanup-tag 2>/dev/null || true
+          gh release create v2.1.0-kira17.1 kira-2.1.0-kira17.1-armv7.apk kira.sha256 --target "$GITHUB_SHA" \
+            --title "Kira 2.1.0-kira17.1 (armeabi-v7a)" \
+            --notes "Kira: a modified build of Jenny v2.1.0 (AGPL-3.0) with extra tools. Kira's own in-app browser (browser_*), Chrome tools (chrome_*), MCP with OAuth, browser watch and copy, a visible Download/Kira folder, Arabic interface with RTL, and a sleep-when-idle background lifecycle. This build (kira17.1) is a rollback: the code is exactly kira17 again, after kira18 made the app worse on the phone. Nothing from kira18 is in it. Only the version number moved, from 38 to 39, because Android refuses to install a lower version over a higher one and the workspace has to survive the update. Package com.abdallah.pocketagent with the same signing key as Pocket Agent, so it updates over it and keeps its data. See MODIFICATIONS.md. Not affiliated with flagDiZero."

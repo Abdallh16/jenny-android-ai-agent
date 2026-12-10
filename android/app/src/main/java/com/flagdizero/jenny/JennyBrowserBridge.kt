@@ -1442,27 +1442,24 @@ class JennyBrowserBridge(context: Context, slot: Int, private val persistent: Bo
     }
 
     /** Si aggancia al target scelto dal lato Python. Vuoto se e' andata. */
-    fun cdpAttach(path: String, pageUrl: String = ""): String {
+    fun cdpAttach(path: String): String {
         val existing = cdp
-        if (existing != null && existing.isAlive() && existing.path == path) {
-            return JSONObject().put("ok", true).put("page", existing.pageUrl).toString()
-        }
+        if (existing != null && existing.isAlive() && existing.path == path) return ""
         cdpClose()
         val fresh = BrowserCdp(log = { KiraLog.write(appContext, it) })
         val why = fresh.attach(path)
-        fresh.pageUrl = pageUrl
         val pid = android.os.Process.myPid()
         KiraLog.write(
             appContext,
             "cdp attach pid=" + pid + " socket=webview_devtools_remote_" + pid + " path=" + path +
-                " -> " + (if (why.isEmpty()) "ok page=" + pageUrl else why),
+                " -> " + (if (why.isEmpty()) "ok page=" + fresh.pageUrl else why),
         )
         if (why.isNotEmpty()) {
             fresh.close()
-            return JSONObject().put("ok", false).put("why", why).toString()
+            return why
         }
         cdp = fresh
-        return JSONObject().put("ok", true).put("page", pageUrl).toString()
+        return ""
     }
 
     /**
