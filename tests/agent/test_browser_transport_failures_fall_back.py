@@ -30,19 +30,16 @@ def test_transport_errors_are_recognised_and_page_errors_are_not() -> None:
     assert b._cdp_transport_error({"error": "Cannot find context with specified id"}) is None
 
 
-def test_the_fallback_is_announced_once_and_in_plain_words() -> None:
-    """Round kira16: il ripiego si dice, una volta, senza parole del trasporto."""
+def test_there_is_no_backup_engine_and_no_notice_about_one() -> None:
+    """Round kira17.3: un motore solo per sessione, e quando cade si dice."""
 
-    class Session:
-        pass
+    import pathlib
 
-    session = Session()
-    first = b._fallback_notice(session, "the devtools socket is not there", None)
-    second = b._fallback_notice(session, "the devtools socket is not there", None)
-    assert first and "backup engine" in first
-    assert second == ""
-    for word in ("devtools", "websocket", "socket", "undecodable", "Chrome"):
-        assert word not in first
+    assert not hasattr(b, "_fallback_notice")
+    source = pathlib.Path(b.__file__).read_text(encoding="utf-8")
+    assert "backup engine" not in source
+    assert "engine=js reason=cdp dropped" not in source
+    assert "_js_after_cdp_loss" not in source
 
 
 def test_the_log_records_the_first_bytes(tmp_path) -> None:
@@ -62,7 +59,7 @@ def test_the_log_records_the_first_bytes(tmp_path) -> None:
     assert "garbage-frame" in text and "67 61 72" in text
 
 
-def test_a_down_cdp_snapshot_falls_back_to_the_js_engine() -> None:
+def test_a_down_cdp_snapshot_says_so_instead_of_switching_engines() -> None:
     async def run() -> None:
         class Cfg:
             timeout = 5
@@ -90,8 +87,11 @@ def test_a_down_cdp_snapshot_falls_back_to_the_js_engine() -> None:
         tool._cdp = fake_cdp
         tool._bridge = fake_bridge
         out = await tool.execute()
-        assert calls == ["snapshot"]
-        assert "undecodable" not in out and "devtools" not in out.lower()
+        # Nessun altro motore viene chiamato: i ref in mano al modello sono di
+        # uno solo, e leggerli con l'altro vorrebbe dire toccare altro.
+        assert calls == []
+        assert out == b._engine_unavailable()
+        assert "devtools" not in out.lower() and "socket" not in out.lower()
         assert tool._cdp_engine is None
 
     asyncio.run(run())

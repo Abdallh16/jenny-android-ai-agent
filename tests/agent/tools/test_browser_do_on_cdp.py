@@ -27,6 +27,15 @@ class FakeEngine:
         self.typed.append((element, text))
         return {"ok": True}
 
+    async def select(self, element, value):
+        return {"ok": True, "selected": value}
+
+    async def press(self, key, code):
+        return {"ok": True}
+
+    async def scroll(self, screens, direction="down"):
+        return {"ok": True}
+
     async def snapshot(self, max_chars=2000):
         return {
             "url": "https://aistudio.google.com/", "title": "AI Studio",
@@ -92,8 +101,22 @@ async def test_a_ref_that_is_gone_says_so() -> None:
     assert "no element 9" in out
 
 
-async def test_other_actions_stay_on_the_js_engine() -> None:
+async def test_every_action_runs_on_the_same_engine_as_the_refs() -> None:
+    """Round kira17.3: un motore solo. Nessun passo passa all'altro motore."""
     engine = FakeEngine()
     tool = _tool(ELEMENTS)
-    out = await BrowserDoTool._cdp_steps(tool, engine, [{"action": "select", "ref": "1"}])
+    for step, expected in (
+        ({"action": "select", "ref": "1", "value": "x"}, "select: ok"),
+        ({"action": "press", "key": "Enter"}, "press: ok"),
+        ({"action": "scroll", "amount": 2}, "scroll: ok"),
+        ({"action": "wait", "ms": 1}, "wait: ok"),
+    ):
+        out = await BrowserDoTool._cdp_steps(tool, engine, [step])
+        assert out is not None and expected in out
+
+
+async def test_an_action_nobody_knows_is_refused_not_handed_to_another_engine() -> None:
+    engine = FakeEngine()
+    tool = _tool(ELEMENTS)
+    out = await BrowserDoTool._cdp_steps(tool, engine, [{"action": "hover", "ref": "1"}])
     assert out is None

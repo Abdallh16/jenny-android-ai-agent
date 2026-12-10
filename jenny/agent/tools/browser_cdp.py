@@ -482,6 +482,80 @@ class CdpEngine:
         )
         return self._answer(out)
 
+    async def read_text(
+        self, element: dict[str, Any] | None, max_chars: int = 4000,
+    ) -> dict[str, Any]:
+        """La prosa di una regione (o di tutta la pagina), senza toccare niente.
+
+        Il ref lo risolve chi chiama: qui arriva l'elemento dello snapshot, con
+        il suo selettore e la sua scatola.
+        """
+        if element is None:
+            target = "document.body"
+        elif str(element.get("sel") or ""):
+            target = "document.querySelector(%s)" % _js_string(str(element["sel"]))
+        else:
+            box = element.get("box") or [0, 0, 0, 0]
+            if len(box) != 4 or box[2] <= 0 or box[3] <= 0:
+                return {"ok": False, "error": "that element has no box on screen"}
+            target = "document.elementFromPoint(%d, %d)" % (
+                int(box[0] + box[2] / 2), int(box[1] + box[3] / 2),
+            )
+        js = (
+            "(() => { const el = " + target + ";"
+            " if (!el) return JSON.stringify({error: 'it is no longer on the page'});"
+            " const t = String(el.innerText || el.textContent || '')"
+            ".replace(/\n{3,}/g, '\n\n').trim();"
+            " return JSON.stringify({url: location.href, text: t.slice(0, " + str(int(max_chars)) + "),"
+            " chars: t.length}); })()"
+        )
+        out = await self._call(
+            "Runtime.evaluate",
+            {"expression": js, "returnByValue": True, "awaitPromise": True},
+            self._timeout,
+        )
+        return self._answer(out)
+
+    async def copy_click(self, element: dict[str, Any]) -> dict[str, Any]:
+        """Il bottone «Copia» della pagina, senza toccare gli appunti del telefono.
+
+        Si mette un aggancio nella pagina che **trattiene** quel che il bottone
+        copierebbe, si tocca il bottone con un dito vero, e si legge quel che ha
+        trattenuto: la clipboard del telefono non entra in gioco.
+        """
+        hook = (
+            "(() => { window.__kiraCopy = ''; if (!window.__kiraCopyHooked) {"
+            " window.__kiraCopyHooked = true;"
+            " document.addEventListener('copy', () => { try {"
+            " const sel = String(window.getSelection ? window.getSelection().toString() : '');"
+            " if (sel) window.__kiraCopy = sel; } catch (e) {} }, true);"
+            " try { if (navigator.clipboard && navigator.clipboard.writeText) {"
+            " navigator.clipboard.writeText = function (t) {"
+            " try { window.__kiraCopy = String(t || ''); } catch (e) {}"
+            " return Promise.resolve(); }; } } catch (e) {}"
+            " } return JSON.stringify({ok: true}); })()"
+        )
+        out = await self._call(
+            "Runtime.evaluate",
+            {"expression": hook, "returnByValue": True, "awaitPromise": True},
+            self._timeout,
+        )
+        armed = self._answer(out)
+        if not armed.get("ok"):
+            return armed
+        tapped = await self.click(element)
+        if not tapped.get("ok"):
+            return tapped
+        await self._quiet(0.4)
+        read = await self._call(
+            "Runtime.evaluate",
+            {"expression": "String(window.__kiraCopy || '')", "returnByValue": True},
+            self._timeout,
+        )
+        if read.get("error"):
+            return {"ok": False, "error": str(read["error"])}
+        return {"ok": True, "text": str((read.get("result") or {}).get("value") or "")}
+
     def _answer(self, out: dict[str, Any]) -> dict[str, Any]:
         """La risposta di un ``Runtime.evaluate`` che torna JSON, o l'errore."""
         if out.get("error"):
