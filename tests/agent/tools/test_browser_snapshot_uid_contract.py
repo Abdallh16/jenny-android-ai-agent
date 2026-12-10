@@ -11,7 +11,6 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
-from jenny.agent.tools import browser as b
 from jenny.agent.tools.browser import BrowserSnapshotTool, _render_cdp_snapshot
 
 
