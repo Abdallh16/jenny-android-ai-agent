@@ -12,7 +12,17 @@ from __future__ import annotations
 import asyncio
 import pathlib
 
+import pytest
+
 from jenny.agent.tools import browser as b
+
+
+@pytest.fixture(autouse=True)
+def _clean_state():
+    """La sessione vive in un dizionario di modulo: si butta fra un test e l'altro."""
+    b.reset_browser_state()
+    yield
+    b.reset_browser_state()
 
 
 class Cfg:
