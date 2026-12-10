@@ -15,7 +15,10 @@ Tre regole, e sono tutte sue:
    ``document.elementFromPoint``: se sopra c'e' un altro elemento, si dice cos'e'
    e si prova a toglierlo (un tocco sul velo, o Esc), invece di ritentare il
    click che non arriva.
-3. **Si aspetta una condizione.** ``awaitPromise`` su una promessa che si chiude
+3. **La fotografia e' un albero con gli uid.** Ogni elemento porta il suo
+   ``uid`` (``1_7``), che e' suo e non la sua posizione: e' quello che i passi
+   ricevono, come nello snapshot di ``chrome-devtools-mcp``.
+4. **Si aspetta una condizione.** ``awaitPromise`` su una promessa che si chiude
    quando la pagina cambia, con un tetto: una chiamata, non un ciclo di attese.
 
 Il tocco passa da ``Input.dispatchTouchEvent``, cioe' dalla pipeline di input del
@@ -39,10 +42,30 @@ _TAPPABLE = (
     "[contenteditable=''],[contenteditable='true'],[onclick],[tabindex]"
 )
 
+# La struttura, non solo i comandi: senza intestazioni e regioni la fotografia
+# e' un elenco piatto, e chi la legge non sa cosa sta dentro cosa. E' la forma
+# dello snapshot di ``chrome-devtools-mcp``: un albero, non una lista.
+_STRUCTURE = "h1,h2,h3,h4,h5,h6,[role=heading],main,nav,form,article,section,dialog"
+
 _SNAPSHOT_JS = """
 (() => {
   const max = %d;
   const list = [];
+  // L'uid di un elemento e' suo, non la sua posizione nella lista: due
+  // fotografie di seguito non cambiano i numeri sotto il modello, e un uid
+  // vecchio resta riconoscibile invece di puntare a un altro elemento.
+  const uids = (window.__kiraUids = window.__kiraUids || new WeakMap());
+  let counter = (window.__kiraUidCounter = window.__kiraUidCounter || 0);
+  const uidOf = (el) => {
+    let id = uids.get(el);
+    if (!id) {
+      counter += 1;
+      window.__kiraUidCounter = counter;
+      id = '1_' + counter;
+      uids.set(el, id);
+    }
+    return id;
+  };
   const vis = (el) => {
     const r = el.getBoundingClientRect();
     if (r.width <= 0 || r.height <= 0) return false;
@@ -53,6 +76,9 @@ _SNAPSHOT_JS = """
     const explicit = el.getAttribute && el.getAttribute('role');
     if (explicit) return explicit;
     const tag = el.tagName.toLowerCase();
+    if (/^h[1-6]$/.test(tag)) return 'heading';
+    if (tag === 'main' || tag === 'nav' || tag === 'form' || tag === 'article' ||
+        tag === 'section' || tag === 'dialog') return 'region';
     if (tag === 'a') return 'link';
     if (tag === 'button') return 'button';
     if (tag === 'select') return 'combobox';
@@ -87,18 +113,34 @@ _SNAPSHOT_JS = """
     }
     return bits.join(' > ');
   };
+  const found = [];
+  const seen = new Set();
   for (const el of document.querySelectorAll(%s)) {
-    if (!vis(el)) continue;
+    if (seen.has(el) || !vis(el)) continue;
     const r = el.getBoundingClientRect();
     if (r.bottom < 0 || r.top > (window.innerHeight || 800)) continue;
+    seen.add(el);
+    found.push(el);
+    if (found.length >= 200) break;
+  }
+  const inside = new Set(found);
+  for (const el of found) {
+    const r = el.getBoundingClientRect();
+    let depth = 0;
+    let parent = el.parentElement;
+    while (parent) {
+      if (inside.has(parent)) depth += 1;
+      parent = parent.parentElement;
+    }
     list.push({
+      uid: uidOf(el),
+      depth: Math.min(depth, 12),
       role: roleOf(el),
       name: nameOf(el),
       sel: pathOf(el),
       box: [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)],
       disabled: !!(el.disabled || el.getAttribute('aria-disabled') === 'true'),
     });
-    if (list.length >= 160) break;
   }
   const text = (document.body ? document.body.innerText : '') || '';
   return JSON.stringify({
@@ -200,7 +242,7 @@ class CdpEngine:
     async def snapshot(self, max_chars: int = 2000) -> dict[str, Any]:
         """La pagina in un comando: indirizzo, titolo, elementi con la scatola."""
         started = time.monotonic()
-        js = _SNAPSHOT_JS % (max_chars, _js_string(_TAPPABLE))
+        js = _SNAPSHOT_JS % (max_chars, _js_string(_TAPPABLE + "," + _STRUCTURE))
         out = await self._call(
             "Runtime.evaluate",
             {"expression": js, "returnByValue": True, "awaitPromise": True},

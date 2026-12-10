@@ -74,19 +74,19 @@ jobs:
           "$BT/apksigner" verify --verbose --print-certs "$APK"
           "$BT/aapt2" dump badging "$APK" | grep -E "package:|sdkVersion|native-code|application-label:"
           unzip -l "$APK" | grep -oE "lib/[a-z0-9_-]+/" | sort | uniq -c
-          cp "$APK" kira-2.1.0-kira17.3-armv7.apk
-          sha256sum kira-2.1.0-kira17.3-armv7.apk | tee kira.sha256
+          cp "$APK" kira-2.1.0-kira17.4-armv7.apk
+          sha256sum kira-2.1.0-kira17.4-armv7.apk | tee kira.sha256
       - uses: actions/upload-artifact@v4
         with:
           name: kira-armv7
           path: |
-            kira-2.1.0-kira17.3-armv7.apk
+            kira-2.1.0-kira17.4-armv7.apk
             kira.sha256
       - name: Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release delete v2.1.0-kira17.3 --yes --cleanup-tag 2>/dev/null || true
-          gh release create v2.1.0-kira17.3 kira-2.1.0-kira17.3-armv7.apk kira.sha256 --target "$GITHUB_SHA" \
-            --title "Kira 2.1.0-kira17.3 (armeabi-v7a)" \
-            --notes "Kira: a modified build of Jenny v2.1.0 (AGPL-3.0) with extra tools. Kira's own in-app browser (browser_*), MCP with OAuth, browser watch and copy, a visible Download/Kira folder, Arabic interface with RTL, and a sleep-when-idle background lifecycle. This build (kira17.3) keeps the kira17 code and the measuring probe, and changes one thing in how the agent drives its browser: one engine per session. The DevTools channel is chosen on the first call and kept; if it drops mid-turn the agent stops and says so in one plain line, instead of quietly switching to the backup engine with refs numbered by the other one (which could touch the wrong element). Every action a step can take - click, type, select, press, scroll, wait - runs on that same engine, and reading and the page's own Copy button follow it too. No user-visible feature is removed: Chrome hand-off, accessibility and everything else stay as they were. The backup engine is still in the app and is still used when the DevTools channel never came up at all. Nothing else is touched. Package com.abdallah.pocketagent with the same signing key as Pocket Agent, so it updates over it and keeps its data. See MODIFICATIONS.md. Not affiliated with flagDiZero."
+          gh release delete v2.1.0-kira17.4 --yes --cleanup-tag 2>/dev/null || true
+          gh release create v2.1.0-kira17.4 kira-2.1.0-kira17.4-armv7.apk kira.sha256 --target "$GITHUB_SHA" \
+            --title "Kira 2.1.0-kira17.4 (armeabi-v7a)" \
+            --notes "Kira: a modified build of Jenny v2.1.0 (AGPL-3.0) with extra tools. Kira's own in-app browser (browser_*), MCP with OAuth, browser watch and copy, a visible Download/Kira folder, Arabic interface with RTL, and a sleep-when-idle background lifecycle. This build (kira17.4) keeps everything from 17.3 and gives the in-app browser the snapshot contract Google's chrome-devtools-mcp uses: the page comes back as a text tree, every element carries its own uid (uid=1_7 button "Run") and its indentation says what sits inside what, and the agent acts by that uid instead of by a line number, with the same real touch input. Reading and the page's own Copy button take the same uid. Nothing is removed in this build: the old page engine is still there for sessions where the DevTools channel never came up, and Chrome hand-off, accessibility, the mascot, the files menu and Stop handling are untouched. Package com.abdallah.pocketagent with the same signing key as Pocket Agent, so it updates over it and keeps its data. See MODIFICATIONS.md. Not affiliated with flagDiZero."

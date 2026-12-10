@@ -85,6 +85,9 @@ class _Session:
         # con la loro scatola, e se i ref che il modello ha in mano sono i suoi.
         self.cdp_elements: list[dict[str, Any]] = []
         self.cdp_active = False
+        # Gli elementi dell'ultima fotografia, per uid: e' quello che i passi
+        # ricevono (``uid=1_7``), non la posizione nella lista.
+        self.cdp_uids: dict[str, dict[str, Any]] = {}
         # Il motore di questa sessione, scelto al primo giro e mai cambiato:
         # "cdp" o "js" ("" finche' non si e' deciso).
         self.engine_choice = ""
@@ -1305,7 +1308,15 @@ class _BrowserToolBase(AndroidWebGateMixin, Tool):
         self._session.cdp_elements = []
 
     def _cdp_element(self, ref: str) -> dict[str, Any] | None:
-        """Il ref del modello, sciolto nell'elemento dello snapshot DevTools."""
+        """Il ref del modello, sciolto nell'elemento dello snapshot DevTools.
+
+        Il ref e' l'``uid`` dell'ultima fotografia (``1_7``). Un numero nudo
+        resta valido per una fotografia di un APK piu' vecchio, che numerava la
+        lista.
+        """
+        element = self._session.cdp_uids.get(str(ref).strip())
+        if element is not None:
+            return element
         try:
             index = int(str(ref).strip()) - 1
         except (TypeError, ValueError):
@@ -1593,13 +1604,16 @@ class BrowserSnapshotTool(_BrowserToolBase):
 
 
 def _render_cdp_snapshot(shot: dict[str, Any], session: _Session) -> str:
-    """La fotografia presa via CDP, nella stessa forma che il modello gia' conosce.
+    """La fotografia presa via CDP, nella forma del contratto di Google.
 
-    I ref sono i numeri dell'elenco, e restano validi finche' una fotografia
-    nuova non li rifa': l'indice vive nella sessione, come per il motore JS.
+    Ogni riga e' un elemento col suo ``uid`` (``uid=1_7 button "Next"``) e
+    l'indentazione dice chi sta dentro chi. L'uid e' dell'elemento, non la sua
+    posizione nella lista: due fotografie di seguito non cambiano i numeri sotto
+    il modello, e un uid sparito si riconosce invece di puntare ad altro.
     """
     elements = shot.get("elements") or []
     session.last_index = {}
+    session.cdp_uids = {}
     lines = [f"{shot.get('title') or '(no title)'} — {shot.get('url') or ''}", ""]
     for number, element in enumerate(elements, 1):
         if not isinstance(element, dict):
@@ -1611,8 +1625,14 @@ def _render_cdp_snapshot(shot: dict[str, Any], session: _Session) -> str:
         if isinstance(box, list) and len(box) == 4:
             where = f" [{box[2]}x{box[3]} at {box[0]},{box[1]}]"
         disabled = " (disabled)" if element.get("disabled") else ""
-        lines.append(f'{number}. {role} "{name}"{disabled}{where}')
-        session.last_index[str(number)] = (role, name)
+        uid = str(element.get("uid") or number)
+        try:
+            depth = max(0, min(int(element.get("depth") or 0), 12))
+        except (TypeError, ValueError):
+            depth = 0
+        lines.append(f'{"  " * depth}uid={uid} {role} "{name}"{disabled}{where}')
+        session.last_index[uid] = (role, name)
+        session.cdp_uids[uid] = element
     if not elements:
         lines.append("(no controls on this page)")
     text = str(shot.get("text") or "").strip()
@@ -1620,13 +1640,16 @@ def _render_cdp_snapshot(shot: dict[str, Any], session: _Session) -> str:
         lines.append("")
         lines.append(text)
     lines.append("")
-    lines.append("Act with browser_do: ref is the number above.")
+    lines.append("Act with browser_do: ref is the uid above (e.g. 1_7).")
     return "\n".join(lines)
 
 
 _STEP = ObjectSchema(
     action=StringSchema("click | type | select | press | scroll | wait"),
-    ref=StringSchema("Element ref from the last snapshot, e.g. '3:e12' (click/type/select)"),
+    ref=StringSchema(
+        "Element uid from the last snapshot, e.g. '1_7' (click/type/select). It is the "
+        "uid= value in the snapshot, not a line number"
+    ),
     text=StringSchema("Text to type (action=type)"),
     value=StringSchema("Option value or label to pick (action=select)"),
     key=StringSchema("Key name, default Enter (action=press)"),
@@ -1667,11 +1690,12 @@ class BrowserDoTool(_BrowserToolBase):
     )
 
     async def _cdp_steps(self, cdp: Any, steps: list[dict[str, Any]]) -> str | None:
-        """I passi via CDP, o ``None`` se questa strada non li sa fare.
+        """I passi via CDP, o ``None`` se un passo non e' di questa strada.
 
-        Solo ``click`` e ``type``: sono quelli per cui la strada vale (tocco
-        fidato, controllo di cosa c'e' sopra). Un ``select``, un ``press`` o uno
-        ``scroll`` tornano al motore JS, che li sa fare, e i ref diventano i suoi.
+        Ogni passo parla la lingua della fotografia: ``ref`` e' l'``uid``
+        dell'elemento, e il tocco passa dalla pipeline di input del renderer.
+        ``None`` vuol dire «questo passo non lo conosco»: chi chiama lo dice,
+        non cambia motore sotto i ref che il modello ha in mano.
         """
         actions = {
             str(step.get("action") or "").lower()
@@ -1679,7 +1703,6 @@ class BrowserDoTool(_BrowserToolBase):
         }
         if not actions or not actions <= {"click", "type", "select", "press", "scroll", "wait"}:
             return None
-        elements = self._session.cdp_elements
         lines: list[str] = []
         for number, step in enumerate(steps, 1):
             if not isinstance(step, dict):
@@ -1707,16 +1730,12 @@ class BrowserDoTool(_BrowserToolBase):
                     return f"Error: scroll failed — {why}\nsteps run:\n" + "\n".join(lines)
                 lines.append(f"  {number}. scroll: ok")
                 continue
-            try:
-                index = int(str(step.get("ref") or "").strip()) - 1
-            except ValueError:
-                return None
-            if not 0 <= index < len(elements):
+            element = self._cdp_element(str(step.get("ref") or ""))
+            if element is None:
                 return (
                     f"Error: {action} failed — there is no element {step.get('ref')} on this "
                     "page any more. Take a fresh snapshot."
                 )
-            element = elements[index]
             if action == "click":
                 outcome = await cdp.click(element)
             elif action == "select":
