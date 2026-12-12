@@ -146,3 +146,105 @@ def test_the_kira_interface_is_never_chosen_on_its_own_when_a_page_is_expected()
 
     chosen, why = choose_target([_UI], "https://aistudio.google.com/")
     assert chosen is None and why
+
+
+# ------------------------------------------------------------ l'aggancio
+
+class _Cfg:
+    timeout = 5
+    max_snapshot_chars = 100
+    max_read_chars = 100
+    idle_close_s = 60
+    max_sessions = 1
+    engine = "v2"
+
+
+def test_an_attach_that_answers_json_is_a_working_engine() -> None:
+    """12/12: un ``""`` di successo e' stato letto come ponte morto."""
+
+    async def run() -> None:
+        tool = b.BrowserSnapshotTool(object(), _Cfg())
+        answers = {
+            "cdpTargets": {"targets": [{
+                "url": "https://aistudio.google.com/",
+                "webSocketDebuggerUrl": "ws://127.0.0.1:18790/devtools/page/1",
+            }]},
+            "browserUrl": {"url": "https://aistudio.google.com/"},
+            "cdpAttach": {"ok": True, "page": "https://aistudio.google.com/"},
+        }
+
+        async def fake_bridge(method, *args, **kwargs):
+            return answers.get(method, {})
+
+        tool._bridge = fake_bridge
+        engine = await tool._cdp()
+        assert engine is not None
+        assert tool._session.engine_choice == "cdp"
+
+    asyncio.run(run())
+
+
+def test_an_attach_that_answers_nothing_is_still_a_dead_engine() -> None:
+    async def run() -> None:
+        tool = b.BrowserSnapshotTool(object(), _Cfg())
+        answers = {
+            "cdpTargets": {"targets": [{
+                "url": "https://aistudio.google.com/",
+                "webSocketDebuggerUrl": "ws://127.0.0.1:18790/devtools/page/1",
+            }]},
+            "browserUrl": {"url": "https://aistudio.google.com/"},
+            "cdpAttach": {"transport": True, "error": "the bridge did not answer"},
+        }
+
+        async def fake_bridge(method, *args, **kwargs):
+            return answers.get(method, {})
+
+        tool._bridge = fake_bridge
+        assert await tool._cdp() is None
+
+    asyncio.run(run())
+
+
+def test_an_attach_that_says_why_is_reported_verbatim() -> None:
+    async def run() -> None:
+        tool = b.BrowserSnapshotTool(object(), _Cfg())
+        answers = {
+            "cdpTargets": {"targets": [{
+                "url": "https://aistudio.google.com/",
+                "webSocketDebuggerUrl": "ws://127.0.0.1:18790/devtools/page/1",
+            }]},
+            "browserUrl": {"url": "https://aistudio.google.com/"},
+            "cdpAttach": {"ok": False, "why": "the devtools websocket would not open"},
+        }
+
+        async def fake_bridge(method, *args, **kwargs):
+            return answers.get(method, {})
+
+        tool._bridge = fake_bridge
+        assert await tool._cdp() is None
+        assert "websocket" in str(tool._cdp_reason)
+
+    asyncio.run(run())
+
+
+def test_the_probe_measures_the_three_things_that_failed_on_his_phone() -> None:
+    """12/12: aggancio senza indirizzo, lettura su about:blank, tocco fuori schermo."""
+
+    import pathlib
+
+    root = (
+        pathlib.Path(__file__).resolve().parents[2]
+        / "android/app/src/main/java/com/flagdizero/jenny"
+    )
+    probe = (root / "CdpProbe.kt").read_text(encoding="utf-8")
+    bridge = (root / "JennyBrowserBridge.kt").read_text(encoding="utf-8")
+    # 1. l'aggancio dice a cosa si e' agganciato, e risponde JSON
+    assert 'put("ok", true).put("page"' in bridge
+    assert 'step=attach' in probe and "page=" in probe
+    # 2. la pagina e' pronta prima di essere letta
+    assert "waitReady" in probe and "document.readyState" in probe
+    # 3. il tocco cade sull'elemento: viewport, non documento
+    assert "scrollIntoView" in probe
+    assert "getBoundingClientRect" in probe
+    assert "document.elementFromPoint" in probe
+    assert "DOM.getBoxModel" not in probe

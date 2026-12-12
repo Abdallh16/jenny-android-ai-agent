@@ -14,16 +14,28 @@ import java.util.concurrent.atomic.AtomicBoolean
  * La misura, e nient'altro.
  *
  * Perche' esiste: il 10/12/2026 il motore della pagina e' stato buttato via tre
- * volte subito dopo un aggancio riuscito, e nessuno sa se sul suo telefono il
- * canale di controllo della WebView funzioni davvero o no. Prima di riscrivere
- * un motore si misura quello che c'e': una pagina vera, i quattro comandi che
- * contano (leggere, trovare un elemento, sapere dove sta, toccarlo) e il tempo
- * di ognuno, scritti in `kira-log.txt`.
+ * volte subito dopo un aggancio riuscito, e nessuno sapeva se sul suo telefono
+ * il canale di controllo della WebView funzionasse davvero o no. Prima di
+ * riscrivere un motore si misura quello che c'e': una pagina vera, i comandi che
+ * contano (leggere, fotografare, trovare un elemento, sapere dove sta, toccarlo)
+ * e il tempo di ognuno, scritti in `kira-log.txt`.
+ *
+ * Il 12/12/2026 la prima misura ha detto tre cose, e questa seconda misura le
+ * prova una per una:
+ *
+ * 1. **L'aggancio risponde.** La riga dell'aggancio porta l'indirizzo della
+ *    pagina: senza, un successo e un silenzio si leggono uguali.
+ * 2. **La pagina e' pronta prima di essere letta.** Il frame si aspetta fino a
+ *    ``complete``: la prima misura ha letto ``about:blank`` e ha dato la colpa
+ *    alle coordinate.
+ * 3. **Il tocco cade sull'elemento.** La scatola si chiede **nel viewport**
+ *    (``getBoundingClientRect``) dopo aver portato l'elemento in vista, e prima
+ *    di toccare si guarda cosa c'e' in quel punto. La prima misura ha toccato
+ *    ``y=1377`` su uno schermo alto 915: coordinate del documento, fuori schermo.
  *
  * Cosa **non** fa: non tocca il motore, non cambia il browser dell'agente, non
  * decide niente. Apre una WebView sua, misura, si chiude. Gira una volta per
- * versione dell'app e solo quando l'app va in primo piano, cosi' non costa
- * niente a chi non apre Kira.
+ * versione dell'app e solo quando l'app va in primo piano.
  */
 object CdpProbe {
     private const val TAG = "CdpProbe"
@@ -32,8 +44,34 @@ object CdpProbe {
     private const val PAGE = "https://example.com/"
     private const val WATCHDOG_MS = 25_000L
 
-    private val EVAL =
+    private const val EVAL =
         """{"expression":"document.title + '|' + location.href","returnByValue":true}"""
+
+    private const val STATE =
+        """{"expression":"document.readyState + '|' + location.href","returnByValue":true}"""
+
+    /** La fotografia che l'agente usa davvero, ridotta a un numero. */
+    private const val SNAPSHOT =
+        """{"expression":"(function(){var e=document.querySelectorAll('a,button,input,textarea,""" +
+            """select,[role=button],[role=link]');var t=document.body?document.body.innerText:'';""" +
+            """return e.length+'|'+t.length+'|'+document.title;}())","returnByValue":true}"""
+
+    /**
+     * Dove sta l'elemento **sullo schermo**, non nel documento.
+     *
+     * ``scrollIntoView`` prima: un elemento sotto la piega non e' toccabile, e
+     * le coordinate del documento (quelle del box model) su uno schermo piu'
+     * corto cadono fuori.
+     */
+    private const val RECT =
+        """{"expression":"(function(){var el=document.querySelector('a');""" +
+            """if(!el)return JSON.stringify({x:-1,y:-1,why:'no link'});""" +
+            """el.scrollIntoView({block:'center',inline:'center'});""" +
+            """var r=el.getBoundingClientRect();""" +
+            """return JSON.stringify({x:Math.round(r.left+r.width/2),""" +
+            """y:Math.round(r.top+r.height/2),w:Math.round(r.width),""" +
+            """h:Math.round(r.height),vw:window.innerWidth,vh:window.innerHeight});}())",""" +
+            """"returnByValue":true}"""
 
     fun scheduleOnce(context: Context) {
         val app = context.applicationContext
@@ -112,22 +150,27 @@ object CdpProbe {
 
             var t0 = System.currentTimeMillis()
             val listing = cdp.listTargets(5_000L)
-            line(context, "step=targets ms=${System.currentTimeMillis() - t0} answer=${head(listing, 500)}")
+            line(
+                context,
+                "step=targets ms=${System.currentTimeMillis() - t0} answer=${head(listing, 500)}",
+            )
 
             val path = pick(listing)
             line(context, "step=pick path=${path ?: "none"}")
 
             t0 = System.currentTimeMillis()
             val attached = cdp.attach(path, 6_000L)
+            val page = cdp.pageUrl
             line(
                 context,
                 "step=attach ms=${System.currentTimeMillis() - t0} ok=${attached.isEmpty()} " +
-                    "answer=${head(attached, 200)}",
+                    "page=${page.ifEmpty { "(none)" }} answer=${head(attached, 200)}",
             )
             if (attached.isNotEmpty()) {
                 line(context, "result=fail at=attach")
                 return
             }
+            if (page.isEmpty()) line(context, "note=attach-answer-has-no-page-url")
 
             t0 = System.currentTimeMillis()
             val version = cdp.call("Browser.getVersion", "{}", 8_000L)
@@ -150,70 +193,74 @@ object CdpProbe {
                 "step=metrics ms=${System.currentTimeMillis() - t0} answer=${head(metrics, 160)}",
             )
 
+            if (href(cdp) != PAGE) {
+                t0 = System.currentTimeMillis()
+                val navigated = cdp.call("Page.navigate", """{"url":"$PAGE"}""", 10_000L)
+                // ``net::ERR_ABORTED`` qui non e' un guasto: il frame sta gia'
+                // andando dove serve. Si aspetta lui, invece di dichiarare
+                // morto il canale.
+                line(
+                    context,
+                    "step=navigate ms=${System.currentTimeMillis() - t0} " +
+                        "answer=${head(navigated, 200)}",
+                )
+            } else {
+                line(context, "step=navigate skipped=already-there")
+            }
+
+            // **La pagina deve essere pronta prima di leggerla.** Il 12/12 la
+            // prima lettura e' arrivata su ``about:blank`` mentre il frame
+            // stava ancora caricando: ogni passo dopo e' caduto con lei.
             t0 = System.currentTimeMillis()
-            val navigated = cdp.call("Page.navigate", """{"url":"$PAGE"}""", 10_000L)
+            val ready = waitReady(cdp, PAGE, 12_000L)
             line(
                 context,
-                "step=navigate ms=${System.currentTimeMillis() - t0} answer=${head(navigated, 200)}",
+                "step=ready ms=${System.currentTimeMillis() - t0} ok=$ready href=${href(cdp)}",
             )
-            Thread.sleep(2_500)
+            if (!ready) {
+                line(context, "result=fail at=ready")
+                return
+            }
 
             t0 = System.currentTimeMillis()
             val first = cdp.call("Runtime.evaluate", EVAL, 8_000L)
+            val before = valueOf(first)
             line(
                 context,
                 "step=evaluate ms=${System.currentTimeMillis() - t0} answer=${head(first, 300)}",
             )
-            val before = valueOf(first)
+            if (before.isEmpty()) {
+                line(context, "result=fail at=evaluate")
+                return
+            }
 
             t0 = System.currentTimeMillis()
-            val doc = cdp.call("DOM.getDocument", """{"depth":1}""", 8_000L)
-            val root = try {
-                JSONObject(doc).optJSONObject("root")?.optInt("nodeId", 0) ?: 0
-            } catch (e: Exception) {
-                0
-            }
-            line(context, "step=getDocument ms=${System.currentTimeMillis() - t0} root=$root answer=${head(doc, 160)}")
-
-            var node = 0
-            if (root > 0) {
-                t0 = System.currentTimeMillis()
-                val query = cdp.call("DOM.querySelector", """{"nodeId":$root,"selector":"a"}""", 8_000L)
-                node = try {
-                    JSONObject(query).optInt("nodeId", 0)
-                } catch (e: Exception) {
-                    0
-                }
-                line(
-                    context,
-                    "step=querySelector ms=${System.currentTimeMillis() - t0} node=$node " +
-                        "answer=${head(query, 160)}",
-                )
+            val snap = cdp.call("Runtime.evaluate", SNAPSHOT, 8_000L)
+            val chars = snapshotChars(snap)
+            line(context, "step=snapshot ms=${System.currentTimeMillis() - t0} chars=$chars")
+            if (chars <= 0) {
+                line(context, "result=fail at=snapshot")
+                return
             }
 
-            var x = -1.0
-            var y = -1.0
-            if (node > 0) {
-                t0 = System.currentTimeMillis()
-                val box = cdp.call("DOM.getBoxModel", """{"nodeId":$node}""", 8_000L)
-                val quad = try {
-                    JSONObject(box).optJSONObject("model")?.optJSONArray("content")
-                } catch (e: Exception) {
-                    null
-                }
-                if (quad != null && quad.length() >= 8) {
-                    x = (quad.optDouble(0) + quad.optDouble(2) + quad.optDouble(4) + quad.optDouble(6)) / 4.0
-                    y = (quad.optDouble(1) + quad.optDouble(3) + quad.optDouble(5) + quad.optDouble(7)) / 4.0
-                }
-                line(
-                    context,
-                    "step=getBoxModel ms=${System.currentTimeMillis() - t0} x=$x y=$y " +
-                        "answer=${head(box, 200)}",
-                )
-            }
-
-            if (x < 0.0 || y < 0.0) {
+            t0 = System.currentTimeMillis()
+            val rect = cdp.call("Runtime.evaluate", RECT, 8_000L)
+            val x = intOf(rect, "x")
+            val y = intOf(rect, "y")
+            line(
+                context,
+                "step=rect ms=${System.currentTimeMillis() - t0} x=$x y=$y " +
+                    "answer=${head(rect, 200)}",
+            )
+            if (x < 0 || y < 0) {
                 line(context, "result=fail at=coordinates")
+                return
+            }
+
+            val hit = hitTest(cdp, x, y)
+            line(context, "step=hit at=$x,$y answer=${head(hit, 200)}")
+            if (!hit.contains("\"link\":true")) {
+                line(context, "result=fail at=hit")
                 return
             }
 
@@ -236,16 +283,12 @@ object CdpProbe {
                     "down=${head(down, 120)} up=${head(up, 120)}",
             )
 
-            Thread.sleep(2_500)
+            val moved = waitHref(cdp, PAGE, 4_000L)
             val after = valueOf(cdp.call("Runtime.evaluate", EVAL, 8_000L))
             line(context, "step=after before=${head(before, 160)} after=${head(after, 160)}")
             line(
                 context,
-                if (before.isNotEmpty() && before != after) {
-                    "result=ok navigated=true"
-                } else {
-                    "result=touch-no-navigation"
-                },
+                if (moved) "result=ok navigated=true" else "result=touch-no-navigation",
             )
         } finally {
             try {
@@ -254,6 +297,65 @@ object CdpProbe {
                 // niente: la connessione cade col processo
             }
         }
+    }
+
+    /** L'indirizzo della pagina, o "" se la lettura non risponde. */
+    private fun href(cdp: BrowserCdp): String {
+        val answer = valueOf(cdp.call("Runtime.evaluate", EVAL, 6_000L))
+        return answer.substringAfter('|', "")
+    }
+
+    /** Aspetta che il frame sia **davvero** finito, invece di dormire. */
+    private fun waitReady(cdp: BrowserCdp, want: String, timeoutMs: Long): Boolean {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < deadline) {
+            val state = valueOf(cdp.call("Runtime.evaluate", STATE, 6_000L))
+            val ready = state.substringBefore('|')
+            val at = state.substringAfter('|', "")
+            if (ready == "complete" && (at == want || at.startsWith("$want"))) return true
+            Thread.sleep(250)
+        }
+        return false
+    }
+
+    /** Aspetta che un tocco abbia portato la pagina altrove. */
+    private fun waitHref(cdp: BrowserCdp, from: String, timeoutMs: Long): Boolean {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < deadline) {
+            val at = href(cdp)
+            if (at.isNotEmpty() && at != from) return true
+            Thread.sleep(250)
+        }
+        return false
+    }
+
+    /** Cosa c'e' davvero in quel punto, e se e' dentro un link. */
+    private fun hitTest(cdp: BrowserCdp, x: Int, y: Int): String {
+        val js =
+            """{"expression":"(function(){var e=document.elementFromPoint($x,$y);""" +
+                """if(!e)return JSON.stringify({none:true});""" +
+                """var a=e.closest?e.closest('a'):null;""" +
+                """return JSON.stringify({tag:e.tagName.toLowerCase(),link:!!a});}())",""" +
+                """"returnByValue":true}"""
+        return valueOf(cdp.call("Runtime.evaluate", js, 6_000L))
+    }
+
+    /** Quanti elementi e quanta prosa vede la fotografia: zero vuol dire vuota. */
+    private fun snapshotChars(answer: String): Int = try {
+        val raw = JSONObject(answer).optJSONObject("result")?.optString("value") ?: ""
+        val elements = raw.substringBefore('|').toIntOrNull() ?: 0
+        val chars = raw.split('|').getOrNull(1)?.toIntOrNull() ?: 0
+        elements + chars
+    } catch (e: Exception) {
+        0
+    }
+
+    /** Un intero da una risposta che torna JSON dentro ``result.value``. */
+    private fun intOf(answer: String, key: String): Int = try {
+        val raw = JSONObject(answer).optJSONObject("result")?.optString("value") ?: ""
+        JSONObject(raw).optInt(key, -1)
+    } catch (e: Exception) {
+        -1
     }
 
     /** Il percorso websocket della pagina di prova, o il primo che c'e'. */

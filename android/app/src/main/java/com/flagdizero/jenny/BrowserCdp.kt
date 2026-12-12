@@ -52,7 +52,6 @@ class BrowserCdp(
 
     /** L'indirizzo della pagina che questa WebView sta mostrando, da `/json/list`. */
     var pageUrl: String = ""
-        private set
 
     /** Il percorso websocket a cui siamo agganciati: serve a non riagganciarsi a caso. */
     @Volatile

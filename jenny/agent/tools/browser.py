@@ -1253,8 +1253,20 @@ class _BrowserToolBase(AndroidWebGateMixin, Tool):
             _engine_log(f"engine=cdp unavailable ({why})", self.android_context)
             return None
         path = urlsplit(str(chosen.get("webSocketDebuggerUrl") or "")).path
-        attached = await self._bridge("cdpAttach", path)
-        bad = str(attached.get("error") or attached.get("unsupported") or "")
+        page_url = str(chosen.get("url") or "")
+        attached = await self._bridge("cdpAttach", path, page_url)
+        # Il ponte risponde JSON come ogni altro metodo. Un ``""`` di successo
+        # il 12/12 e' stato letto come «il ponte non ha risposto» e ha buttato
+        # via tre agganci riusciti di fila: qui un successo si riconosce da
+        # ``ok``, e la pagina agganciata sta in ``page``.
+        if attached.get("transport"):
+            bad = str(attached.get("error") or "the bridge did not answer")
+        elif attached.get("ok"):
+            bad = ""
+        else:
+            bad = str(
+                attached.get("why") or attached.get("error") or attached.get("unsupported") or ""
+            )
         if bad:
             self._cdp_engine = None
             self._cdp_failed_at = time.monotonic()
@@ -1262,7 +1274,8 @@ class _BrowserToolBase(AndroidWebGateMixin, Tool):
             _engine_log(f"engine=cdp unavailable ({bad})", self.android_context)
             return None
         _engine_log(
-            f"cdp target={chosen.get('url')} browser={expected} path={path}",
+            f"cdp target={chosen.get('url')} browser={expected} path={path} "
+            f"page={attached.get('page') or ''}",
             self.android_context,
         )
         from jenny.agent.tools.browser_cdp import CdpEngine
@@ -1306,6 +1319,36 @@ class _BrowserToolBase(AndroidWebGateMixin, Tool):
         self._cdp_reason = why
         self._session.cdp_active = False
         self._session.cdp_elements = []
+
+    async def _page_via_cdp(self) -> tuple[str, dict[str, Any]]:
+        """La pagina fotografata via DevTools: (testo per il modello, scatto).
+
+        Aspetta che il frame sia pronto prima di leggere: una fotografia presa
+        mentre la pagina carica e' vuota, e chi legge crede che non ci sia
+        niente. Testo vuoto quando il motore non risponde: chi chiama lo dice.
+        """
+        cdp = await self._cdp()
+        if cdp is None:
+            return "", {}
+        try:
+            await cdp.wait_ready()
+            shot = await cdp.snapshot(self.max_snapshot_chars)
+        except CdpDown as down:
+            self._drop_cdp(str(down))
+            return "", {}
+        if shot.get("error"):
+            _engine_log(
+                f"engine=cdp snapshot failed ({shot.get('error')})", self.android_context,
+            )
+            self._session.cdp_active = False
+            return "", {}
+        _engine_log("engine=cdp snapshot", self.android_context)
+        self._session.engine_choice = "cdp"
+        self._session.cdp_active = True
+        self._session.cdp_elements = [
+            e for e in (shot.get("elements") or []) if isinstance(e, dict)
+        ]
+        return _render_cdp_snapshot(shot, self._session), shot
 
     def _cdp_element(self, ref: str) -> dict[str, Any] | None:
         """Il ref del modello, sciolto nell'elemento dello snapshot DevTools.
@@ -1414,17 +1457,12 @@ class BrowserOpenTool(_BrowserToolBase):
         # viva, non da una nuova.
         # Solo se una sessione c'e' gia': senza, non c'e' niente da confrontare e
         # la prima apertura resta una sola chiamata al ponte, come prima.
-        current = None
-        if _state(self.owner).instance is not None:
-            current = await self._bridge(
-                "snapshot", "full", filter or "", self.max_snapshot_chars, self.timeout,
-                self.engine,
-            )
-        if (
-            isinstance(current, dict) and not current.get("error")
-            and _same_page(str(current.get("url") or ""), url)
-        ):
-            text = _render_snapshot(self._session, current)
+        current: dict[str, Any] = {}
+        current_text = ""
+        if _state(self.owner).instance is not None and self._session.engine_choice != "js":
+            current_text, current = await self._page_via_cdp()
+        if current and _same_page(str(current.get("url") or ""), url):
+            text = current_text
             if await _session_isolated(self._session) is False:
                 text += f"\n\n{_NOT_ISOLATED_NOTICE}"
             return (
@@ -1440,13 +1478,22 @@ class BrowserOpenTool(_BrowserToolBase):
         if opened.get("error"):
             return f"Error: {opened['error']}"
 
-        shot = await self._bridge(
-            "snapshot", "full", filter or "", self.max_snapshot_chars, self.timeout,
-            self.engine,
-        )
-        if shot.get("error"):
-            return f"Error: {shot['error']}"
-        text = _render_snapshot(self._session, shot)
+        text = ""
+        if self._session.engine_choice != "js":
+            text, _shot = await self._page_via_cdp()
+        if not text:
+            if self._session.engine_choice == "cdp":
+                return self._no_engine()
+            # Il motore DevTools non c'e' in questa sessione: la pagina si legge
+            # col motore della pagina, che da qui in poi e' l'unico.
+            shot = await self._bridge(
+                "snapshot", "full", filter or "", self.max_snapshot_chars, self.timeout,
+                self.engine,
+            )
+            if shot.get("error"):
+                return f"Error: {shot['error']}"
+            self._session.engine_choice = "js"
+            text = _render_snapshot(self._session, shot)
         if await _session_isolated(self._session) is False:
             text += f"\n\n{_NOT_ISOLATED_NOTICE}"
         return text

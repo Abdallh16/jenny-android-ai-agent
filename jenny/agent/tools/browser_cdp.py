@@ -259,6 +259,28 @@ class CdpEngine:
         except ValueError:
             return {"error": "the page returned a snapshot I could not read"}
 
+    async def wait_ready(self, timeout_s: float = 8.0) -> bool:
+        """Aspetta che il frame abbia finito di caricare, invece di dormire.
+
+        Il 12/12 la prima lettura e' arrivata su ``about:blank`` mentre la
+        pagina stava ancora caricando: la fotografia era vuota e ogni passo dopo
+        cadeva con lei. Qui si chiede ``document.readyState`` finche' non dice
+        ``complete``, con un tetto: una chiamata corta, non un'attesa fissa.
+        """
+        deadline = time.monotonic() + max(0.0, timeout_s)
+        while True:
+            out = await self._call(
+                "Runtime.evaluate",
+                {"expression": "document.readyState", "returnByValue": True},
+                4.0,
+            )
+            state = str(((out.get("result") or {}).get("value")) or "")
+            if state == "complete":
+                return True
+            if time.monotonic() >= deadline:
+                return False
+            await self._quiet(0.25)
+
     async def hit_test(self, x: int, y: int) -> dict[str, Any]:
         """Chi c'e' davvero in quel punto, adesso."""
         js = (

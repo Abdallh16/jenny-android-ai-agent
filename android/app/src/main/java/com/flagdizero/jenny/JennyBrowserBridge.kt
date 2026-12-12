@@ -1441,25 +1441,37 @@ class JennyBrowserBridge(context: Context, slot: Int, private val persistent: Bo
         JSONObject().put("url", "").toString()
     }
 
-    /** Si aggancia al target scelto dal lato Python. Vuoto se e' andata. */
-    fun cdpAttach(path: String): String {
+    /**
+     * Si aggancia al target scelto dal lato Python.
+     *
+     * Risponde **JSON come ogni altro metodo del ponte**: un ``""`` di successo
+     * il 12/12 e' stato letto dal lato Python come «il ponte non ha risposto»,
+     * e il motore e' stato buttato via subito dopo un aggancio riuscito — tre
+     * volte in un minuto nel suo registro. ``page`` e' l'indirizzo che la
+     * pagina mostra: senza, chi legge il registro non sa a cosa si e'
+     * agganciato, e nel registro del 12/12 c'era ``ok page=`` e basta.
+     */
+    fun cdpAttach(path: String, pageUrl: String = ""): String {
         val existing = cdp
-        if (existing != null && existing.isAlive() && existing.path == path) return ""
+        if (existing != null && existing.isAlive() && existing.path == path) {
+            return JSONObject().put("ok", true).put("page", existing.pageUrl).toString()
+        }
         cdpClose()
         val fresh = BrowserCdp(log = { KiraLog.write(appContext, it) })
         val why = fresh.attach(path)
+        fresh.pageUrl = pageUrl
         val pid = android.os.Process.myPid()
         KiraLog.write(
             appContext,
             "cdp attach pid=" + pid + " socket=webview_devtools_remote_" + pid + " path=" + path +
-                " -> " + (if (why.isEmpty()) "ok page=" + fresh.pageUrl else why),
+                " -> " + (if (why.isEmpty()) "ok page=" + pageUrl else why),
         )
         if (why.isNotEmpty()) {
             fresh.close()
-            return why
+            return JSONObject().put("ok", false).put("why", why).toString()
         }
         cdp = fresh
-        return ""
+        return JSONObject().put("ok", true).put("page", pageUrl).toString()
     }
 
     /**

@@ -74,19 +74,19 @@ jobs:
           "$BT/apksigner" verify --verbose --print-certs "$APK"
           "$BT/aapt2" dump badging "$APK" | grep -E "package:|sdkVersion|native-code|application-label:"
           unzip -l "$APK" | grep -oE "lib/[a-z0-9_-]+/" | sort | uniq -c
-          cp "$APK" kira-2.1.0-kira17.4-armv7.apk
-          sha256sum kira-2.1.0-kira17.4-armv7.apk | tee kira.sha256
+          cp "$APK" kira-2.1.0-kira17.5-armv7.apk
+          sha256sum kira-2.1.0-kira17.5-armv7.apk | tee kira.sha256
       - uses: actions/upload-artifact@v4
         with:
           name: kira-armv7
           path: |
-            kira-2.1.0-kira17.4-armv7.apk
+            kira-2.1.0-kira17.5-armv7.apk
             kira.sha256
       - name: Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release delete v2.1.0-kira17.4 --yes --cleanup-tag 2>/dev/null || true
-          gh release create v2.1.0-kira17.4 kira-2.1.0-kira17.4-armv7.apk kira.sha256 --target "$GITHUB_SHA" \
-            --title "Kira 2.1.0-kira17.4 (armeabi-v7a)" \
-            --notes "Kira: a modified build of Jenny v2.1.0 (AGPL-3.0) with extra tools. Kira's own in-app browser (browser_*), MCP with OAuth, browser watch and copy, a visible Download/Kira folder, Arabic interface with RTL, and a sleep-when-idle background lifecycle. This build (kira17.4) keeps everything from 17.3 and gives the in-app browser the snapshot contract Google's chrome-devtools-mcp uses: the page comes back as a text tree, every element carries its own uid (uid=1_7 button "Run") and its indentation says what sits inside what, and the agent acts by that uid instead of by a line number, with the same real touch input. Reading and the page's own Copy button take the same uid. Nothing is removed in this build: the old page engine is still there for sessions where the DevTools channel never came up, and Chrome hand-off, accessibility, the mascot, the files menu and Stop handling are untouched. Package com.abdallah.pocketagent with the same signing key as Pocket Agent, so it updates over it and keeps its data. See MODIFICATIONS.md. Not affiliated with flagDiZero."
+          gh release delete v2.1.0-kira17.5 --yes --cleanup-tag 2>/dev/null || true
+          gh release create v2.1.0-kira17.5 kira-2.1.0-kira17.5-armv7.apk kira.sha256 --target "$GITHUB_SHA" \
+            --title "Kira 2.1.0-kira17.5 (armeabi-v7a)" \
+            --notes "Kira: a modified build of Jenny v2.1.0 (AGPL-3.0) with extra tools. Kira's own in-app browser (browser_*), MCP with OAuth, browser watch and copy, a visible Download/Kira folder, Arabic interface with RTL, and a sleep-when-idle background lifecycle. This build (kira17.5) fixes the three things his log of 12/12 showed. First: the browser now answers the attach step in JSON with the page address in it, instead of an empty string that the app read as a dead connection, which is why the DevTools channel was thrown away right after a successful attach. Second: the page is read only after the frame says it finished loading, so a snapshot is never taken on about:blank. Third: the measuring probe asks for the element's position on the screen, after bringing it into view, and checks what is actually at that point before touching it, instead of touching document coordinates that fall off a shorter screen. The probe now writes three lines that can only pass if each of these works. Nothing is removed: the old page engine is still there for sessions where the DevTools channel never comes up, and Chrome hand-off, accessibility, the mascot, the files menu and Stop handling are untouched. Package com.abdallah.pocketagent with the same signing key as Pocket Agent, so it updates over it and keeps its data. See MODIFICATIONS.md. Not affiliated with flagDiZero."Run") and its indentation says what sits inside what, and the agent acts by that uid instead of by a line number, with the same real touch input. Reading and the page's own Copy button take the same uid. Nothing is removed in this build: the old page engine is still there for sessions where the DevTools channel never came up, and Chrome hand-off, accessibility, the mascot, the files menu and Stop handling are untouched. Package com.abdallah.pocketagent with the same signing key as Pocket Agent, so it updates over it and keeps its data. See MODIFICATIONS.md. Not affiliated with flagDiZero."
