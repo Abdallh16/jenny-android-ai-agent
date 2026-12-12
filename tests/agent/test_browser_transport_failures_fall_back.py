@@ -230,14 +230,10 @@ def test_an_attach_that_says_why_is_reported_verbatim() -> None:
 def test_the_probe_measures_the_three_things_that_failed_on_his_phone() -> None:
     """12/12: aggancio senza indirizzo, lettura su about:blank, tocco fuori schermo."""
 
-    import pathlib
+    from support.kotlin_source import read_code
 
-    root = (
-        pathlib.Path(__file__).resolve().parents[2]
-        / "android/app/src/main/java/com/flagdizero/jenny"
-    )
-    probe = (root / "CdpProbe.kt").read_text(encoding="utf-8")
-    bridge = (root / "JennyBrowserBridge.kt").read_text(encoding="utf-8")
+    probe = read_code("CdpProbe.kt")
+    bridge = read_code("JennyBrowserBridge.kt")
     # 1. l'aggancio dice a cosa si e' agganciato, e risponde JSON
     assert 'put("ok", true).put("page"' in bridge
     assert 'step=attach' in probe and "page=" in probe
